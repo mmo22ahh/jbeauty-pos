@@ -22,6 +22,7 @@ import { ClientsPage } from './pages/ClientsPage';
 import { StaffPage } from './pages/StaffPage';
 import { InventoryPage } from './pages/InventoryPage';
 import { ShiftsPage } from './pages/ShiftsPage';
+import { DailyAuditPage } from './pages/DailyAuditPage';
 import { SettingsCatalogPage } from './pages/SettingsCatalogPage';
 import { PublicBookingPage } from './pages/PublicBookingPage';
 
@@ -29,7 +30,7 @@ export function App() {
   const [lang, setLang] = useState<Lang>('ar');
   const [page, setPage] = useState<PageKey>('pos');
   const [clientsTab, setClientsTab] = useState<'clients' | 'packages'>('clients');
-  const [ledgerTab, setLedgerTab] = useState<'shifts' | 'reports'>('shifts');
+  const [ledgerTab, setLedgerTab] = useState<'daily' | 'shifts' | 'reports'>('daily');
   const [adminTab, setAdminTab] = useState<'catalog' | 'inventory' | 'staff'>('catalog');
   const [role, setRole] = useState<UserRole>('admin');
   const [shift, setShift] = useState<Shift | null>(null);
@@ -197,21 +198,35 @@ export function App() {
           <div>
             <div className="pills" style={{ marginBottom: 14 }}>
               <button
+                className={`pill ${ledgerTab === 'daily' ? 'active' : ''}`}
+                onClick={() => setLedgerTab('daily')}
+              >
+                {lang === 'ar' ? 'الجرد اليومي' : 'Daily Audit'}
+              </button>
+              <button
                 className={`pill ${ledgerTab === 'shifts' ? 'active' : ''}`}
                 onClick={() => setLedgerTab('shifts')}
               >
-                {lang === 'ar' ? 'الوردية والدرج والمصروفات' : 'Shift Drawer & Expenses'}
+                {lang === 'ar' ? 'تقفيل الوردية والمصروفات' : 'Shift Drawer & Expenses'}
               </button>
               <button
                 className={`pill ${ledgerTab === 'reports' ? 'active' : ''}`}
                 onClick={() => setLedgerTab('reports')}
               >
-                {lang === 'ar' ? 'ملخص المبيعات والفواتير' : 'Sales & Invoices Summary'}
+                {lang === 'ar' ? 'الإجمالي العام' : 'Overall Summary'}
               </button>
             </div>
-            {ledgerTab === 'shifts' ? (
+            {ledgerTab === 'daily' && (
+              <DailyAuditPage
+                lang={lang}
+                settings={settings}
+                onViewInvoice={(inv) => setReceiptInvoice(inv)}
+              />
+            )}
+            {ledgerTab === 'shifts' && (
               <ShiftsPage lang={lang} onRefreshBootstrap={loadBootstrap} />
-            ) : (
+            )}
+            {ledgerTab === 'reports' && (
               <DashboardPage lang={lang} onViewInvoice={(inv) => setReceiptInvoice(inv)} />
             )}
           </div>

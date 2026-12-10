@@ -1158,3 +1158,85 @@ router.delete('/appointments/:id', (req, res) => {
   db.prepare('DELETE FROM appointments WHERE id = ?').run(Number(req.params.id));
   res.json({ ok: true });
 });
+
+// --- DAILY AUDIT / Z-REPORT ---
+router.get('/reports/daily', (req, res) => {
+  const date = String(req.query.date || new Date().toISOString().slice(0, 10));
+
+  const invoices = db
+    .prepare(
+      `SELECT i.*, c.name as client_name, c.phone as client_phone
+       FROM invoices i
+       LEFT JOIN clients c ON c.id = i.client_id
+       WHERE date(i.created_at) = ?
+       ORDER BY i.id DESC`
+    )
+    .all(date);
+
+  const paymentsByMethod = db
+    .prepare(
+      `SELECT method, COALESCE(SUM(amount), 0) as total, COUNT(*) as count
+       FROM invoice_payments
+       WHERE date(created_at) = ?
+       GROUP BY method`
+    )
+    .all(date);
+
+  const servicesSold = db
+    .prepare(
+      `SELECT ii.name_ar, ii.name_en, ii.item_type, SUM(ii.qty) as qty, SUM(ii.line_total) as total
+       FROM invoice_items ii
+       JOIN invoices i ON i.id = ii.invoice_id
+       WHERE date(i.created_at) = ? AND COALESCE(i.is_refunded, 0) = 0
+       GROUP BY ii.name_ar, ii.name_en, ii.item_type
+       ORDER BY total DESC`
+    )
+    .all(date);
+
+  const expenses = db
+    .prepare('SELECT * FROM expenses WHERE date(created_at) = ? ORDER BY id DESC')
+    .all(date);
+
+  const packageSessions = db
+    .prepare(
+      `SELECT sr.*, c.name as client_name, cp.package_name_ar, cp.package_name_en
+       FROM session_redemptions sr
+       JOIN clients c ON c.id = sr.client_id
+       JOIN client_packages cp ON cp.id = sr.client_package_id
+       WHERE date(sr.redeemed_at) = ?
+       ORDER BY sr.id DESC`
+    )
+    .all(date);
+
+  const activeInvoices = invoices.filter((i) => !i.is_refunded);
+  const totalBilled = activeInvoices.reduce((s, i) => s + Number(i.total || 0), 0);
+  const totalDiscounts = activeInvoices.reduce((s, i) => s + Number(i.discount || 0), 0);
+  const totalReceivables = activeInvoices.reduce((s, i) => s + Number(i.remaining_amount || 0), 0);
+  const totalCollected = paymentsByMethod.reduce((s, p) => s + Number(p.total || 0), 0);
+  const cashCollected = Number(paymentsByMethod.find((p) => p.method === 'cash')?.total || 0);
+  const totalExpenses = expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+  const netTotal = totalCollected - totalExpenses;
+  const netCash = cashCollected - totalExpenses;
+
+  res.json({
+    date,
+    summary: {
+      invoicesCount: activeInvoices.length,
+      refundedCount: invoices.length - activeInvoices.length,
+      totalBilled,
+      totalDiscounts,
+      totalCollected,
+      cashCollected,
+      totalExpenses,
+      netTotal,
+      netCash,
+      totalReceivables,
+      packageSessionsCount: packageSessions.length,
+    },
+    paymentsByMethod,
+    servicesSold,
+    invoices,
+    expenses,
+    packageSessions,
+  });
+});

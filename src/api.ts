@@ -87,4 +87,8 @@ export const api = {
   updateAppointmentStatus: (id: number, status: string) =>
     request<any>(`/appointments/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
   deleteAppointment: (id: number) => request<any>(`/appointments/${id}`, { method: 'DELETE' }),
+
+  // Daily Audit Report
+  getDailyReport: (date: string) =>
+    request<any>(`/reports/daily?date=${encodeURIComponent(date)}`),
 };
