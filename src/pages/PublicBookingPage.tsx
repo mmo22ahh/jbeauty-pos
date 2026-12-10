@@ -1,28 +1,57 @@
-import { useEffect, useState } from 'react';
-import { CheckCircle2, Languages } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Appointment, Lang } from '../types';
 import { formatMoney, translations } from '../i18n';
 import { api } from '../api';
-
-const DEFAULT_SLOTS = ['12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00', '21:00'];
 
 interface PublicBookingPageProps {
   lang: Lang;
   onToggleLang: () => void;
 }
 
+function formatHour12(hour24: string, lang: Lang): string {
+  const h = Number(hour24.split(':')[0]);
+  const suffix = h >= 12 ? (lang === 'ar' ? 'م' : 'PM') : lang === 'ar' ? 'ص' : 'AM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:00 ${suffix}`;
+}
+
+function getUpcomingDays(count: number, lang: Lang) {
+  const days: { iso: string; dayName: string; dayNum: string; month: string }[] = [];
+  for (let i = 0; i < count; i++) {
+    const d = new Date(Date.now() + i * 86400000);
+    const iso = d.toISOString().slice(0, 10);
+    const dayName =
+      i === 0
+        ? lang === 'ar'
+          ? 'اليوم'
+          : 'Today'
+        : i === 1
+        ? lang === 'ar'
+          ? 'بكرة'
+          : 'Tomorrow'
+        : d.toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-US', { weekday: 'short' });
+    const dayNum = String(d.getDate());
+    const month = d.toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-US', { month: 'short' });
+    days.push({ iso, dayName, dayNum, month });
+  }
+  return days;
+}
+
 export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps) {
   const t = translations[lang];
-  const today = new Date().toISOString().slice(0, 10);
+  const isRtl = lang === 'ar';
+  const days = useMemo(() => getUpcomingDays(7, lang), [lang]);
 
-  const [date, setDate] = useState(today);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [category, setCategory] = useState<string>('all');
+  const [date, setDate] = useState(days[0].iso);
   const [clinicInfo, setClinicInfo] = useState<any>(null);
   const [services, setServices] = useState<any[]>([]);
   const [staff, setStaff] = useState<any[]>([]);
   const [bookedSlots, setBookedSlots] = useState<{ appointment_time: string; staff_id: number | null }[]>([]);
 
   const [selectedServiceId, setSelectedServiceId] = useState<number | null>(null);
-  const [selectedStaffId, setSelectedStaffId] = useState<string>('');
   const [selectedTime, setSelectedTime] = useState<string>('');
   const [clientName, setClientName] = useState('');
   const [clientPhone, setClientPhone] = useState('');
@@ -37,41 +66,45 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
       setServices(data.services || []);
       setStaff(data.staff || []);
       setBookedSlots(data.bookedSlots || []);
-      if (!selectedServiceId && data.services?.length) {
-        setSelectedServiceId(data.services[0].id);
-      }
-      if (data.staff?.length === 1) {
-        setSelectedStaffId(String(data.staff[0].id));
-      }
     });
   }, [date]);
 
-  const dynamicSlots = (() => {
+  const categories = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const s of services) {
+      const key = s.category_ar;
+      if (!map.has(key)) map.set(key, isRtl ? s.category_ar : s.category_en);
+    }
+    return Array.from(map.entries());
+  }, [services, isRtl]);
+
+  const visibleServices = useMemo(() => {
+    if (category === 'all') return services;
+    return services.filter((s) => s.category_ar === category);
+  }, [services, category]);
+
+  const dynamicSlots = useMemo(() => {
     const start = Number(clinicInfo?.open_hour ?? 12);
     const end = Number(clinicInfo?.close_hour ?? 21);
     const list: string[] = [];
     for (let h = start; h <= end; h++) {
       list.push(`${String(h).padStart(2, '0')}:00`);
     }
-    return list.length ? list : DEFAULT_SLOTS;
-  })();
+    return list;
+  }, [clinicInfo]);
 
   const isSlotTaken = (slot: string) => {
-    if (!selectedStaffId) {
-      const count = bookedSlots.filter((b) => b.appointment_time === slot).length;
-      return staff.length > 0 && count >= staff.length;
-    }
-    return bookedSlots.some(
-      (b) => b.appointment_time === slot && (b.staff_id === Number(selectedStaffId) || b.staff_id === null)
-    );
+    const count = bookedSlots.filter((b) => b.appointment_time === slot).length;
+    return count > 0 && count >= Math.max(1, staff.length);
   };
 
   const selectedService = services.find((s) => s.id === selectedServiceId);
+  const BackIcon = isRtl ? ChevronRight : ChevronLeft;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedServiceId || !selectedTime || !clientName.trim() || !clientPhone.trim()) {
-      setError(lang === 'ar' ? 'يرجى كتابة الاسم والموبايل واختيار المعاد' : 'Please enter your name, phone, and time slot');
+      setError(isRtl ? 'اكتبي الاسم ورقم الموبايل' : 'Please enter your name and phone');
       return;
     }
     setSubmitting(true);
@@ -81,7 +114,7 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
         client_name: clientName,
         client_phone: clientPhone,
         catalog_id: selectedServiceId,
-        staff_id: selectedStaffId ? Number(selectedStaffId) : staff[0]?.id ?? null,
+        staff_id: staff[0]?.id ?? null,
         appointment_date: date,
         appointment_time: selectedTime,
         notes,
@@ -94,236 +127,445 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
     }
   };
 
-  const resetForm = () => {
+  const resetAll = () => {
     setConfirmed(null);
+    setSelectedServiceId(null);
     setSelectedTime('');
     setNotes('');
+    setStep(1);
     api.getPublicBookingInfo(date).then((data) => setBookedSlots(data.bookedSlots || []));
   };
 
   return (
-    <div style={{ minHeight: '100vh', background: '#fdf6f8', padding: '0 0 56px' }}>
-      <div style={{ background: '#f4c9d6', borderBottom: '1px solid #e4b5c4', padding: '20px 16px', marginBottom: 24 }}>
-        <div style={{ maxWidth: 640, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+    <div style={{ minHeight: '100vh', background: '#ffffff', color: '#24141a' }}>
+      {/* Minimal Top Bar with thin Peony accent */}
+      <header style={{ borderBottom: '1px solid #f0e4e8', background: '#ffffff' }}>
+        <div style={{ height: 4, background: '#F4C9D6' }} />
+        <div
+          style={{
+            maxWidth: 540,
+            margin: '0 auto',
+            padding: '18px 20px',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+          }}
+        >
           <div>
-            <h1 className="wordmark" style={{ fontSize: '2.1rem', fontWeight: 700, fontStyle: 'italic', lineHeight: 1, color: '#4a182b' }}>
+            <h1 className="wordmark" style={{ fontSize: '2rem', fontWeight: 700, fontStyle: 'italic', color: '#4A182B', lineHeight: 1 }}>
               {clinicInfo?.name || 'jBeauty'}
             </h1>
-            <p style={{ fontSize: '0.84rem', color: '#4a182b', opacity: 0.85, marginTop: 4 }}>
-              {lang === 'ar' ? 'د. جومانه • حجز جلسات العيادة أونلاين' : 'Dr. Jomana • Online Appointment Booking'}
-            </p>
+            <div style={{ fontSize: '0.8rem', color: '#7b5b67', marginTop: 3 }}>
+              {isRtl ? 'د. جومانه' : 'Dr. Jomana'}
+              {clinicInfo?.address_ar ? ` • ${isRtl ? clinicInfo.address_ar : clinicInfo.address_en}` : ''}
+            </div>
           </div>
 
-          <button className="lang-toggle" style={{ background: '#ffffff', borderColor: '#d9a4b5', color: '#4a182b' }} onClick={onToggleLang}>
-            <Languages size={14} />
-            <span>{lang === 'ar' ? 'English' : 'العربية'}</span>
+          <button
+            type="button"
+            onClick={onToggleLang}
+            style={{
+              background: 'none',
+              border: '1px solid #e7d5dc',
+              borderRadius: 6,
+              padding: '5px 10px',
+              fontSize: '0.78rem',
+              fontWeight: 600,
+              color: '#4A182B',
+              cursor: 'pointer',
+              fontFamily: 'inherit',
+            }}
+          >
+            {isRtl ? 'EN' : 'عربي'}
           </button>
         </div>
-      </div>
+      </header>
 
-      <div style={{ maxWidth: 640, margin: '0 auto', padding: '0 16px' }}>
-
+      <main style={{ maxWidth: 540, margin: '0 auto', padding: '24px 20px 60px' }}>
         {confirmed ? (
-          <div className="card" style={{ textAlign: 'center', padding: '32px 20px' }}>
-            <CheckCircle2 size={42} color="var(--emerald)" style={{ margin: '0 auto 10px' }} />
-            <h2 style={{ fontSize: '1.25rem', fontWeight: 800 }}>{t.bookingSuccessTitle}</h2>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem', marginTop: 4 }}>
-              {t.bookingSuccessSub}
-            </p>
-
+          <div style={{ paddingTop: 16 }}>
             <div
               style={{
-                margin: '18px auto',
-                maxWidth: 380,
-                background: 'var(--surface-soft)',
-                border: '1px solid var(--border)',
-                borderRadius: 'var(--radius)',
-                padding: 16,
-                textAlign: 'start',
+                width: 48,
+                height: 48,
+                borderRadius: '50%',
+                background: '#F4C9D6',
+                color: '#4A182B',
                 display: 'grid',
-                gap: 8,
-                fontSize: '0.88rem',
+                placeItems: 'center',
+                marginBottom: 16,
               }}
             >
+              <Check size={24} />
+            </div>
+
+            <h2 style={{ fontSize: '1.3rem', fontWeight: 800, color: '#24141a' }}>
+              {isRtl ? 'تم تسجيل حجزك' : 'Booking Confirmed'}
+            </h2>
+            <p style={{ color: '#7b5b67', fontSize: '0.88rem', marginTop: 4, marginBottom: 24 }}>
+              {isRtl ? 'هنتواصل معاكي قريباً لتأكيد المعاد.' : 'We will reach out shortly to confirm your visit.'}
+            </p>
+
+            <div style={{ borderTop: '1px solid #eee2e6', borderBottom: '1px solid #eee2e6', padding: '16px 0', display: 'grid', gap: 10, fontSize: '0.9rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--text-muted)' }}>{t.bookingCode}</span>
-                <strong className="tabular" style={{ color: 'var(--brand)', fontSize: '1rem' }}>
-                  {confirmed.booking_code}
-                </strong>
+                <span style={{ color: '#7b5b67' }}>{t.bookingCode}</span>
+                <strong className="tabular" style={{ color: '#4A182B' }}>{confirmed.booking_code}</strong>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--text-muted)' }}>{t.item}</span>
-                <strong>{lang === 'ar' ? confirmed.service_name_ar : confirmed.service_name_en}</strong>
+                <span style={{ color: '#7b5b67' }}>{isRtl ? 'الجلسة' : 'Service'}</span>
+                <strong>{isRtl ? confirmed.service_name_ar : confirmed.service_name_en}</strong>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--text-muted)' }}>{t.bookingDate}</span>
+                <span style={{ color: '#7b5b67' }}>{isRtl ? 'المعاد' : 'Date & Time'}</span>
                 <strong className="tabular">
-                  {confirmed.appointment_date} • {confirmed.appointment_time}
+                  {confirmed.appointment_date} — {formatHour12(confirmed.appointment_time, lang)}
                 </strong>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--text-muted)' }}>{t.price}</span>
+                <span style={{ color: '#7b5b67' }}>{t.price}</span>
                 <strong className="tabular">{formatMoney(confirmed.price, lang)}</strong>
               </div>
             </div>
 
-            <button className="btn btn-primary" onClick={resetForm}>
+            <button
+              type="button"
+              onClick={resetAll}
+              style={{
+                marginTop: 24,
+                width: '100%',
+                padding: '12px',
+                background: '#4A182B',
+                color: '#fff',
+                border: 'none',
+                borderRadius: 8,
+                fontFamily: 'inherit',
+                fontSize: '0.9rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
               {t.bookAnother}
             </button>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 22 }}>
-            {/* 1. Service menu list */}
-            <div>
-              <h3 style={{ fontSize: '0.96rem', fontWeight: 800, marginBottom: 10 }}>
-                1. {t.selectService}
-              </h3>
-              <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius)', overflow: 'hidden' }}>
-                {services.map((svc, idx) => {
-                  const active = selectedServiceId === svc.id;
-                  return (
+          <>
+            {/* Subtle Step Indicator */}
+            <div style={{ display: 'flex', gap: 6, marginBottom: 22 }}>
+              {[1, 2, 3].map((n) => (
+                <div
+                  key={n}
+                  style={{
+                    flex: 1,
+                    height: 3,
+                    borderRadius: 2,
+                    background: n <= step ? '#4A182B' : '#f1e4e8',
+                  }}
+                />
+              ))}
+            </div>
+
+            {/* STEP 1: Pick a Service */}
+            {step === 1 && (
+              <div>
+                <h2 style={{ fontSize: '1.18rem', fontWeight: 800, marginBottom: 14 }}>
+                  {isRtl ? 'اختاري الجلسة' : 'Choose a treatment'}
+                </h2>
+
+                <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 12, marginBottom: 8 }}>
+                  <button
+                    type="button"
+                    onClick={() => setCategory('all')}
+                    style={{
+                      padding: '6px 13px',
+                      borderRadius: 999,
+                      border: '1px solid',
+                      borderColor: category === 'all' ? '#4A182B' : '#e8d8de',
+                      background: category === 'all' ? '#F4C9D6' : '#fff',
+                      color: '#4A182B',
+                      fontFamily: 'inherit',
+                      fontSize: '0.82rem',
+                      fontWeight: 700,
+                      whiteSpace: 'nowrap',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {t.all}
+                  </button>
+                  {categories.map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setCategory(key)}
+                      style={{
+                        padding: '6px 13px',
+                        borderRadius: 999,
+                        border: '1px solid',
+                        borderColor: category === key ? '#4A182B' : '#e8d8de',
+                        background: category === key ? '#F4C9D6' : '#fff',
+                        color: '#4A182B',
+                        fontFamily: 'inherit',
+                        fontSize: '0.82rem',
+                        fontWeight: 700,
+                        whiteSpace: 'nowrap',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                <div>
+                  {visibleServices.map((svc) => (
                     <button
                       key={svc.id}
                       type="button"
-                      onClick={() => setSelectedServiceId(svc.id)}
+                      onClick={() => {
+                        setSelectedServiceId(svc.id);
+                        setStep(2);
+                      }}
                       style={{
                         width: '100%',
                         display: 'flex',
                         justifyContent: 'space-between',
                         alignItems: 'center',
-                        gap: 12,
-                        padding: '12px 14px',
+                        gap: 14,
+                        padding: '15px 4px',
                         border: 'none',
-                        borderTop: idx > 0 ? '1px solid var(--border)' : 'none',
-                        background: active ? 'var(--brand-soft)' : '#ffffff',
+                        borderBottom: '1px solid #f0e4e8',
+                        background: 'transparent',
                         cursor: 'pointer',
                         textAlign: 'start',
                         fontFamily: 'inherit',
                       }}
                     >
                       <div>
-                        <div style={{ fontWeight: 700, fontSize: '0.9rem', color: active ? 'var(--brand)' : 'var(--text)' }}>
-                          {lang === 'ar' ? svc.name_ar : svc.name_en}
+                        <div style={{ fontWeight: 700, fontSize: '0.95rem', color: '#24141a' }}>
+                          {isRtl ? svc.name_ar : svc.name_en}
                         </div>
-                        <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-                          {lang === 'ar' ? svc.category_ar : svc.category_en}
+                        <div style={{ fontSize: '0.78rem', color: '#8a6b76', marginTop: 2 }}>
+                          {isRtl ? svc.category_ar : svc.category_en}
                           {svc.type === 'package' ? ` • ${svc.sessions_count} ${t.sessions}` : ''}
                         </div>
                       </div>
-                      <strong className="tabular" style={{ color: 'var(--brand)', whiteSpace: 'nowrap', fontSize: '0.92rem' }}>
+                      <span className="tabular" style={{ fontWeight: 700, fontSize: '0.92rem', color: '#4A182B', whiteSpace: 'nowrap' }}>
                         {formatMoney(svc.price, lang)}
-                      </strong>
+                      </span>
                     </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* 2. Date & Time */}
-            <div style={{ display: 'grid', gap: 12 }}>
-              <h3 style={{ fontSize: '0.96rem', fontWeight: 800 }}>
-                2. {t.bookingDate} & {t.bookingTime}
-              </h3>
-
-              <div style={{ display: 'grid', gridTemplateColumns: staff.length > 1 ? '1fr 1fr' : '1fr', gap: 10 }}>
-                <div>
-                  <label className="form-label">{t.bookingDate}</label>
-                  <input
-                    type="date"
-                    min={today}
-                    className="input tabular"
-                    value={date}
-                    onChange={(e) => {
-                      setDate(e.target.value);
-                      setSelectedTime('');
-                    }}
-                    required
-                  />
-                </div>
-                {staff.length > 1 && (
-                  <div>
-                    <label className="form-label">{t.specialist}</label>
-                    <select className="select" value={selectedStaffId} onChange={(e) => setSelectedStaffId(e.target.value)}>
-                      <option value="">{t.anySpecialist}</option>
-                      {staff.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {lang === 'ar' ? s.name_ar : s.name_en}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(82px, 1fr))', gap: 7 }}>
-                {dynamicSlots.map((slot) => {
-                  const taken = isSlotTaken(slot);
-                  const active = selectedTime === slot;
-                  return (
-                    <button
-                      key={slot}
-                      type="button"
-                      disabled={taken}
-                      onClick={() => setSelectedTime(slot)}
-                      className={`pay-btn tabular ${active ? 'active' : ''}`}
-                      style={{
-                        opacity: taken ? 0.35 : 1,
-                        textDecoration: taken ? 'line-through' : 'none',
-                        cursor: taken ? 'not-allowed' : 'pointer',
-                      }}
-                    >
-                      {slot}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* 3. Details */}
-            <div style={{ display: 'grid', gap: 10 }}>
-              <h3 style={{ fontSize: '0.96rem', fontWeight: 800 }}>3. {t.yourInfo}</h3>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10 }}>
-                <div>
-                  <label className="form-label">{t.clientName}</label>
-                  <input className="input" required value={clientName} onChange={(e) => setClientName(e.target.value)} />
-                </div>
-                <div>
-                  <label className="form-label">{t.phone}</label>
-                  <input className="input tabular" required value={clientPhone} onChange={(e) => setClientPhone(e.target.value)} placeholder="01xxxxxxxxx" />
+                  ))}
                 </div>
               </div>
+            )}
+
+            {/* STEP 2: Pick Day & Time */}
+            {step === 2 && (
               <div>
-                <label className="form-label">{t.generalNotes}</label>
-                <input className="input" value={notes} onChange={(e) => setNotes(e.target.value)} />
-              </div>
+                <button
+                  type="button"
+                  onClick={() => setStep(1)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    background: 'none',
+                    border: 'none',
+                    color: '#7b5b67',
+                    fontFamily: 'inherit',
+                    fontSize: '0.84rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    marginBottom: 14,
+                  }}
+                >
+                  <BackIcon size={16} />
+                  {isRtl ? 'تغيير الجلسة' : 'Change service'}
+                </button>
 
-              {error && <div style={{ color: 'var(--rose)', fontWeight: 700, fontSize: '0.84rem' }}>{error}</div>}
-
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: 12,
-                  paddingTop: 12,
-                  borderTop: '1px solid var(--border)',
-                }}
-              >
-                <div>
-                  {selectedService && (
-                    <strong className="tabular" style={{ fontSize: '1.08rem', color: 'var(--brand)' }}>
+                {selectedService && (
+                  <div style={{ padding: '12px 14px', background: '#fdf6f8', borderRadius: 8, marginBottom: 20, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>
+                      {isRtl ? selectedService.name_ar : selectedService.name_en}
+                    </span>
+                    <strong className="tabular" style={{ color: '#4A182B', fontSize: '0.9rem' }}>
                       {formatMoney(selectedService.price, lang)}
                     </strong>
-                  )}
+                  </div>
+                )}
+
+                <h2 style={{ fontSize: '1.12rem', fontWeight: 800, marginBottom: 12 }}>
+                  {isRtl ? 'اختاري اليوم' : 'Select a day'}
+                </h2>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 6, marginBottom: 22 }}>
+                  {days.map((d) => {
+                    const active = date === d.iso;
+                    return (
+                      <button
+                        key={d.iso}
+                        type="button"
+                        onClick={() => {
+                          setDate(d.iso);
+                          setSelectedTime('');
+                        }}
+                        style={{
+                          padding: '9px 4px',
+                          borderRadius: 8,
+                          border: '1px solid',
+                          borderColor: active ? '#4A182B' : '#ebd9e0',
+                          background: active ? '#F4C9D6' : '#fff',
+                          color: '#4A182B',
+                          cursor: 'pointer',
+                          fontFamily: 'inherit',
+                          textAlign: 'center',
+                        }}
+                      >
+                        <div style={{ fontSize: '0.68rem', opacity: 0.8 }}>{d.dayName}</div>
+                        <div className="tabular" style={{ fontSize: '0.95rem', fontWeight: 800, marginTop: 2 }}>{d.dayNum}</div>
+                      </button>
+                    );
+                  })}
                 </div>
-                <button type="submit" className="btn btn-emerald" style={{ padding: '11px 24px' }} disabled={submitting}>
-                  {submitting ? t.processing : t.bookNowBtn}
-                </button>
+
+                <h2 style={{ fontSize: '1.12rem', fontWeight: 800, marginBottom: 12 }}>
+                  {isRtl ? 'اختاري المعاد' : 'Select a time'}
+                </h2>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+                  {dynamicSlots.map((slot) => {
+                    const taken = isSlotTaken(slot);
+                    const active = selectedTime === slot;
+                    return (
+                      <button
+                        key={slot}
+                        type="button"
+                        disabled={taken}
+                        onClick={() => {
+                          setSelectedTime(slot);
+                          setStep(3);
+                        }}
+                        className="tabular"
+                        style={{
+                          padding: '11px 8px',
+                          borderRadius: 8,
+                          border: '1px solid',
+                          borderColor: active ? '#4A182B' : '#e8d8de',
+                          background: active ? '#F4C9D6' : '#fff',
+                          color: taken ? '#c0aeb5' : '#24141a',
+                          textDecoration: taken ? 'line-through' : 'none',
+                          fontFamily: 'inherit',
+                          fontSize: '0.88rem',
+                          fontWeight: 700,
+                          cursor: taken ? 'not-allowed' : 'pointer',
+                        }}
+                      >
+                        {formatHour12(slot, lang)}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          </form>
+            )}
+
+            {/* STEP 3: Name & Phone */}
+            {step === 3 && (
+              <form onSubmit={handleSubmit}>
+                <button
+                  type="button"
+                  onClick={() => setStep(2)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    background: 'none',
+                    border: 'none',
+                    color: '#7b5b67',
+                    fontFamily: 'inherit',
+                    fontSize: '0.84rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    marginBottom: 14,
+                  }}
+                >
+                  <BackIcon size={16} />
+                  {isRtl ? 'تغيير المعاد' : 'Change time'}
+                </button>
+
+                <div style={{ padding: '13px 15px', background: '#fdf6f8', borderRadius: 8, marginBottom: 22, display: 'grid', gap: 4, fontSize: '0.88rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <strong>{selectedService ? (isRtl ? selectedService.name_ar : selectedService.name_en) : ''}</strong>
+                    <strong className="tabular" style={{ color: '#4A182B' }}>
+                      {selectedService ? formatMoney(selectedService.price, lang) : ''}
+                    </strong>
+                  </div>
+                  <div className="tabular" style={{ color: '#7b5b67', fontSize: '0.82rem' }}>
+                    {date} • {formatHour12(selectedTime, lang)}
+                  </div>
+                </div>
+
+                <h2 style={{ fontSize: '1.15rem', fontWeight: 800, marginBottom: 14 }}>
+                  {isRtl ? 'بياناتك' : 'Your details'}
+                </h2>
+
+                <div style={{ display: 'grid', gap: 14 }}>
+                  <div>
+                    <label className="form-label">{t.clientName}</label>
+                    <input
+                      className="input"
+                      style={{ padding: '11px 12px' }}
+                      required
+                      value={clientName}
+                      onChange={(e) => setClientName(e.target.value)}
+                      placeholder={isRtl ? 'الاسم' : 'Full name'}
+                    />
+                  </div>
+                  <div>
+                    <label className="form-label">{t.phone}</label>
+                    <input
+                      className="input tabular"
+                      style={{ padding: '11px 12px' }}
+                      required
+                      value={clientPhone}
+                      onChange={(e) => setClientPhone(e.target.value)}
+                      placeholder="01xxxxxxxxx"
+                    />
+                  </div>
+                  <div>
+                    <label className="form-label">{isRtl ? 'ملاحظات (اختياري)' : 'Notes (optional)'}</label>
+                    <input
+                      className="input"
+                      style={{ padding: '11px 12px' }}
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                    />
+                  </div>
+
+                  {error && <div style={{ color: 'var(--rose)', fontSize: '0.84rem', fontWeight: 700 }}>{error}</div>}
+
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    style={{
+                      marginTop: 6,
+                      width: '100%',
+                      padding: '13px',
+                      background: '#4A182B',
+                      color: '#fff',
+                      border: 'none',
+                      borderRadius: 8,
+                      fontFamily: 'inherit',
+                      fontSize: '0.95rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {submitting ? t.processing : t.bookNowBtn}
+                  </button>
+                </div>
+              </form>
+            )}
+          </>
         )}
-      </div>
+      </main>
     </div>
   );
 }

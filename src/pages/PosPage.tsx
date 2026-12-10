@@ -509,13 +509,12 @@ export function PosPage({
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
-                padding: '10px 12px',
-                background: 'var(--accent-soft)',
-                borderRadius: 'var(--radius-sm)',
+                padding: '10px 0 4px',
+                borderTop: '1.5px solid #4A182B',
               }}
             >
-              <span style={{ fontWeight: 800 }}>{t.total}</span>
-              <span className="tabular" style={{ fontWeight: 800, fontSize: '1.18rem', color: 'var(--accent)' }}>
+              <span style={{ fontWeight: 800, fontSize: '0.96rem' }}>{t.total}</span>
+              <span className="tabular" style={{ fontWeight: 800, fontSize: '1.22rem', color: '#4A182B' }}>
                 {formatMoney(total, lang)}
               </span>
             </div>

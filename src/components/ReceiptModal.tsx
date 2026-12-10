@@ -20,7 +20,7 @@ export function ReceiptModal({ invoice, lang, settings, role, onUpdated, onClose
 
   if (!invoice) return null;
   const t = translations[lang];
-  const clinicName = settings?.clinic_name || t.brandName;
+  const clinicName = settings?.clinic_name || 'jBeauty';
   const clinicAddr = lang === 'ar' ? settings?.address_ar : settings?.address_en;
   const footerText = (lang === 'ar' ? settings?.receipt_footer_ar : settings?.receipt_footer_en) || t.thankYou;
 
@@ -30,13 +30,6 @@ export function ReceiptModal({ invoice, lang, settings, role, onUpdated, onClose
     const updated = await api.refundInvoice(invoice.id, reason);
     onUpdated?.(updated);
   };
-
-  const statusLabel =
-    invoice.status === 'paid'
-      ? t.statusPaid
-      : invoice.status === 'partial'
-      ? t.statusPartial
-      : t.statusUnpaid;
 
   const downloadBlob = (blob: Blob) => {
     const url = URL.createObjectURL(blob);
@@ -64,7 +57,6 @@ export function ReceiptModal({ invoice, lang, settings, role, onUpdated, onClose
       const blob = await renderReceiptToPngBlob(invoice, lang, settings);
       const file = new File([blob], `${clinicName}-${invoice.invoice_no}.png`, { type: 'image/png' });
 
-      // 1. Mobile / Tablet native share sheet (sends actual PNG directly to WhatsApp!)
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({
           files: [file],
@@ -73,7 +65,6 @@ export function ReceiptModal({ invoice, lang, settings, role, onUpdated, onClose
         return;
       }
 
-      // 2. Desktop: Copy PNG image to clipboard (no file download!) + open client's WhatsApp chat ready to paste/send
       let copiedImage = false;
       if (navigator.clipboard && 'ClipboardItem' in window) {
         try {
@@ -91,11 +82,11 @@ export function ReceiptModal({ invoice, lang, settings, role, onUpdated, onClose
       setShareHint(
         copiedImage
           ? lang === 'ar'
-            ? 'صورة الفاتورة اتنسخت تلقائياً! جوه شات واتساب اضغط Cmd+V (أو Ctrl+V) وهتتبعت صورة على طول.'
-            : 'Receipt image copied! Press Cmd+V (or Ctrl+V) inside WhatsApp chat to send it.'
+            ? 'صورة الفاتورة اتنسخت — اضغط Cmd+V (أو Ctrl+V) جوه شات واتساب لإرسالها.'
+            : 'Receipt image copied — press Cmd+V / Ctrl+V inside WhatsApp chat.'
           : lang === 'ar'
-          ? 'اضغط PNG لو حابب تحفظها، أو افتح من الموبايل للإرسال المباشر كصورة.'
-          : 'Click PNG to save, or use mobile/tablet for direct WhatsApp image sharing.'
+          ? 'اضغط "حفظ صورة" أو افتح من الموبايل للإرسال المباشر.'
+          : 'Click Save Image or open on mobile for direct sharing.'
       );
     } finally {
       setBusy(false);
@@ -104,152 +95,165 @@ export function ReceiptModal({ invoice, lang, settings, role, onUpdated, onClose
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-          <h3 style={{ fontSize: '1.05rem', fontWeight: 800 }}>{t.receiptTitle}</h3>
-          <button className="btn btn-secondary btn-sm" onClick={onClose}>
-            <X size={16} />
-          </button>
-        </div>
+      <div className="modal-card" style={{ maxWidth: 440, padding: 0, overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
+        {/* Thin Peony top bar */}
+        <div style={{ height: 5, background: '#F4C9D6' }} />
 
-        <div className="receipt-box printable-receipt">
-          <div style={{ textAlign: 'center', paddingBottom: 12, borderBottom: '1px dashed var(--border-strong)' }}>
-            <div className="wordmark" style={{ fontWeight: 700, fontSize: '1.45rem', color: 'var(--text)' }}>
-              {clinicName}
-            </div>
-            <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: 2 }}>
-              {clinicAddr || t.brandSub} {settings?.phone ? `• ${settings.phone}` : ''}
-            </div>
-            {invoice.is_refunded ? (
-              <div style={{ marginTop: 6 }}>
-                <span className="badge badge-unpaid">{t.refundedBadge}</span>
+        <div style={{ padding: '16px 22px 22px' }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              onClick={onClose}
+              style={{ background: 'none', border: 'none', color: '#7b5b67', cursor: 'pointer', padding: 4 }}
+            >
+              <X size={18} />
+            </button>
+          </div>
+
+          {/* Real Paper Receipt Layout */}
+          <div className="printable-receipt" style={{ background: '#fff' }}>
+            <div style={{ textAlign: 'center', paddingBottom: 14, borderBottom: '1px solid #e8dfe2' }}>
+              <div className="wordmark" style={{ fontSize: '1.9rem', fontWeight: 700, fontStyle: 'italic', color: '#4A182B', lineHeight: 1 }}>
+                {clinicName}
               </div>
-            ) : null}
-          </div>
+              <div style={{ fontSize: '0.76rem', color: '#6b5c62', marginTop: 4 }}>
+                {[lang === 'ar' ? 'د. جومانه' : 'Dr. Jomana', clinicAddr, settings?.phone].filter(Boolean).join(' • ')}
+              </div>
+              {invoice.is_refunded ? (
+                <div style={{ marginTop: 6, color: '#9f1239', fontWeight: 700, fontSize: '0.78rem' }}>
+                  {t.refundedBadge}
+                </div>
+              ) : null}
+            </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, fontSize: '0.8rem', padding: '10px 0', borderBottom: '1px dashed var(--border)' }}>
-            <div>
-              <span style={{ color: 'var(--text-muted)' }}>{t.invoiceNo}: </span>
-              <strong className="tabular">{invoice.invoice_no}</strong>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, fontSize: '0.8rem', padding: '12px 0', borderBottom: '1px solid #e8dfe2' }}>
+              <div>
+                <span style={{ color: '#7b5b67' }}>{t.invoiceNo}: </span>
+                <strong className="tabular">{invoice.invoice_no}</strong>
+              </div>
+              <div style={{ textAlign: 'end', color: '#7b5b67' }} className="tabular">
+                {invoice.created_at}
+              </div>
+              <div>
+                <span style={{ color: '#7b5b67' }}>{t.client}: </span>
+                <strong>{invoice.client_name || t.walkInClient}</strong>
+              </div>
+              <div style={{ textAlign: 'end', color: '#7b5b67' }} className="tabular">
+                {invoice.client_phone || ''}
+              </div>
             </div>
-            <div style={{ textAlign: 'end' }}>
-              <span className={`badge badge-${invoice.status}`}>{statusLabel}</span>
-            </div>
-            <div>
-              <span style={{ color: 'var(--text-muted)' }}>{t.client}: </span>
-              <strong>{invoice.client_name || t.walkInClient}</strong>
-            </div>
-            <div style={{ textAlign: 'end' }} className="tabular">
-              {invoice.created_at}
-            </div>
-          </div>
 
-          <table style={{ marginTop: 8 }}>
-            <thead>
-              <tr>
-                <th>{t.item}</th>
-                <th style={{ textAlign: 'center' }}>{t.qty}</th>
-                <th style={{ textAlign: 'end' }}>{t.price}</th>
-              </tr>
-            </thead>
-            <tbody>
+            <div style={{ padding: '10px 0' }}>
               {(invoice.items || []).map((item) => (
-                <tr key={item.id}>
-                  <td>
-                    <div style={{ fontWeight: 700 }}>{lang === 'ar' ? item.name_ar : item.name_en}</div>
-                    {(item.staff_name_ar || item.staff_name_en) && (
-                      <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
-                        {lang === 'ar' ? item.staff_name_ar : item.staff_name_en}
-                      </div>
-                    )}
-                  </td>
-                  <td style={{ textAlign: 'center' }} className="tabular">
-                    {item.qty}
-                  </td>
-                  <td style={{ textAlign: 'end', fontWeight: 700 }} className="tabular">
-                    {formatMoney(item.line_total, lang)}
-                  </td>
-                </tr>
+                <div
+                  key={item.id}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    padding: '8px 0',
+                    borderBottom: '1px solid #f4edf0',
+                    fontSize: '0.86rem',
+                  }}
+                >
+                  <div>
+                    <span style={{ fontWeight: 600 }}>{lang === 'ar' ? item.name_ar : item.name_en}</span>
+                    {item.qty > 1 && <span className="tabular" style={{ color: '#7b5b67' }}> ×{item.qty}</span>}
+                  </div>
+                  <strong className="tabular">{formatMoney(item.line_total, lang)}</strong>
+                </div>
               ))}
-            </tbody>
-          </table>
+            </div>
 
-          <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px dashed var(--border)', display: 'grid', gap: 6, fontSize: '0.86rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ color: 'var(--text-muted)' }}>{t.subtotal}</span>
-              <span className="tabular">{formatMoney(invoice.subtotal, lang)}</span>
+            <div style={{ paddingTop: 10, borderTop: '1.5px solid #4A182B', display: 'grid', gap: 6, fontSize: '0.86rem' }}>
+              {(invoice.discount > 0 || Number(invoice.tax_amount || 0) > 0) && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#6b5c62' }}>
+                  <span>{t.subtotal}</span>
+                  <span className="tabular">{formatMoney(invoice.subtotal, lang)}</span>
+                </div>
+              )}
+              {invoice.discount > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#6b5c62' }}>
+                  <span>{t.discount}</span>
+                  <span className="tabular">- {formatMoney(invoice.discount, lang)}</span>
+                </div>
+              )}
+              {Number(invoice.tax_amount || 0) > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#6b5c62' }}>
+                  <span>{t.tax}</span>
+                  <span className="tabular">+ {formatMoney(Number(invoice.tax_amount), lang)}</span>
+                </div>
+              )}
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: '1.02rem', color: '#4A182B' }}>
+                <span>{t.total}</span>
+                <span className="tabular">{formatMoney(invoice.total, lang)}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
+                <span>{t.paid}</span>
+                <span className="tabular">{formatMoney(invoice.paid_amount, lang)}</span>
+              </div>
+              {invoice.remaining_amount > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#9f1239', fontWeight: 700 }}>
+                  <span>{t.remaining}</span>
+                  <span className="tabular">{formatMoney(invoice.remaining_amount, lang)}</span>
+                </div>
+              )}
             </div>
-            {invoice.discount > 0 && (
-              <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--emerald)' }}>
-                <span>{t.discount}</span>
-                <span className="tabular">- {formatMoney(invoice.discount, lang)}</span>
+
+            {invoice.notes && (
+              <div style={{ marginTop: 10, fontSize: '0.78rem', color: '#6b5c62', textAlign: 'center' }}>
+                {invoice.notes}
               </div>
             )}
-            {Number(invoice.tax_amount || 0) > 0 && (
-              <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-muted)' }}>
-                <span>{t.tax}</span>
-                <span className="tabular">+ {formatMoney(Number(invoice.tax_amount), lang)}</span>
-              </div>
-            )}
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: '1rem', paddingTop: 4 }}>
-              <span>{t.total}</span>
-              <span className="tabular">{formatMoney(invoice.total, lang)}</span>
+
+            <div style={{ textAlign: 'center', marginTop: 16, fontSize: '0.75rem', color: '#8c7a81' }}>
+              {footerText}
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--emerald)', fontWeight: 700 }}>
-              <span>{t.paid}</span>
-              <span className="tabular">{formatMoney(invoice.paid_amount, lang)}</span>
-            </div>
-            {invoice.remaining_amount > 0 && (
-              <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--rose)', fontWeight: 700 }}>
-                <span>{t.remaining}</span>
-                <span className="tabular">{formatMoney(invoice.remaining_amount, lang)}</span>
-              </div>
-            )}
           </div>
 
-          {invoice.notes && (
-            <div style={{ marginTop: 10, fontSize: '0.78rem', color: 'var(--text-muted)', background: 'var(--surface-soft)', padding: '6px 10px', borderRadius: 8 }}>
-              {invoice.notes}
+          {shareHint && (
+            <div style={{ marginTop: 12, padding: '8px 10px', borderRadius: 6, background: '#fdf6f8', border: '1px solid #ebd9e0', color: '#4A182B', fontSize: '0.78rem', fontWeight: 600 }}>
+              {shareHint}
             </div>
           )}
 
-          <div style={{ textAlign: 'center', marginTop: 14, fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-            {footerText}
+          {/* Clean, natural action buttons */}
+          <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
+            <button className="btn btn-primary" style={{ flex: 1 }} disabled={busy} onClick={handleWhatsApp}>
+              <MessageCircle size={15} />
+              {lang === 'ar' ? 'واتساب' : 'WhatsApp'}
+            </button>
+            <button className="btn btn-secondary" onClick={() => window.print()}>
+              <Printer size={15} />
+              {lang === 'ar' ? 'طباعة' : 'Print'}
+            </button>
+            <button className="btn btn-secondary" disabled={busy} onClick={handleDownloadImage} title="PNG">
+              <Download size={15} />
+            </button>
           </div>
-        </div>
 
-        {shareHint && (
-          <div
-            style={{
-              marginTop: 12,
-              padding: '9px 12px',
-              borderRadius: 8,
-              background: 'var(--emerald-soft)',
-              color: 'var(--emerald)',
-              fontSize: '0.82rem',
-              fontWeight: 700,
-            }}
-          >
-            {shareHint}
-          </div>
-        )}
-
-        <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
-          <button className="btn btn-emerald" style={{ flex: 1 }} disabled={busy} onClick={handleWhatsApp}>
-            <MessageCircle size={16} />
-            {lang === 'ar' ? 'إرسال صورة واتساب' : 'Send Image to WhatsApp'}
-          </button>
-          <button className="btn btn-secondary" disabled={busy} onClick={handleDownloadImage}>
-            <Download size={16} />
-            PNG
-          </button>
-          <button className="btn btn-primary" onClick={() => window.print()}>
-            <Printer size={16} />
-            {t.printReceipt}
-          </button>
           {role === 'admin' && !invoice.is_refunded && (
-            <button className="btn btn-danger" style={{ width: '100%' }} onClick={handleRefund}>
-              <RotateCcw size={15} />
+            <button
+              type="button"
+              onClick={handleRefund}
+              style={{
+                marginTop: 10,
+                width: '100%',
+                background: 'none',
+                border: 'none',
+                color: '#9f1239',
+                fontFamily: 'inherit',
+                fontSize: '0.78rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 5,
+                padding: 4,
+              }}
+            >
+              <RotateCcw size={13} />
               {t.refundInvoice}
             </button>
           )}
