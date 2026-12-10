@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Layers, PlusCircle, Trash2 } from 'lucide-react';
+import { CheckCircle2, Layers, PlusCircle, RotateCcw, Trash2 } from 'lucide-react';
 import { ClientPackage, Lang, StaffMember } from '../types';
 import { formatMoney, translations } from '../i18n';
 import { api } from '../api';
@@ -25,6 +25,13 @@ export function PackagesPage({ lang, staff, onRefreshBootstrap }: PackagesPagePr
   useEffect(() => {
     load();
   }, []);
+
+  const handleUndoLast = async (id: number) => {
+    if (!window.confirm(lang === 'ar' ? 'التراجع عن آخر جلسة مسجلة وإرجاع المستهلك؟' : 'Undo last logged session?')) return;
+    await api.undoPackageSession(id);
+    await load();
+    await onRefreshBootstrap();
+  };
 
   const handleDeletePkg = async (id: number) => {
     if (!window.confirm(lang === 'ar' ? 'هل تريد حذف هذه الباقة؟' : 'Delete this package?')) return;
@@ -123,24 +130,35 @@ export function PackagesPage({ lang, staff, onRefreshBootstrap }: PackagesPagePr
                 </div>
               )}
 
-              {pkg.status === 'active' ? (
-                <button
-                  className="btn btn-primary"
-                  style={{ marginTop: 'auto' }}
-                  onClick={() => {
-                    setRedeemTarget(pkg);
-                    setStaffId(staff[0] ? String(staff[0].id) : '');
-                  }}
-                >
-                  <PlusCircle size={16} />
-                  {t.redeemSession} (#{pkg.used_sessions + 1})
-                </button>
-              ) : (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--emerald)', fontWeight: 700, fontSize: '0.85rem', marginTop: 'auto' }}>
-                  <CheckCircle2 size={16} />
-                  {t.completed}
-                </div>
-              )}
+              <div style={{ display: 'flex', gap: 8, marginTop: 'auto' }}>
+                {pkg.status === 'active' ? (
+                  <button
+                    className="btn btn-primary"
+                    style={{ flex: 1 }}
+                    onClick={() => {
+                      setRedeemTarget(pkg);
+                      setStaffId(staff[0] ? String(staff[0].id) : '');
+                    }}
+                  >
+                    <PlusCircle size={15} />
+                    {t.redeemSession} (#{pkg.used_sessions + 1})
+                  </button>
+                ) : (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--emerald)', fontWeight: 700, fontSize: '0.85rem', flex: 1 }}>
+                    <CheckCircle2 size={15} />
+                    {t.completed}
+                  </div>
+                )}
+                {pkg.used_sessions > 0 && (
+                  <button
+                    className="btn btn-secondary btn-sm"
+                    title={lang === 'ar' ? 'تراجع عن آخر جلسة' : 'Undo last session'}
+                    onClick={() => handleUndoLast(pkg.id)}
+                  >
+                    <RotateCcw size={14} />
+                  </button>
+                )}
+              </div>
             </div>
           );
         })}

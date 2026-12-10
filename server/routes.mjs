@@ -54,7 +54,15 @@ router.get('/bootstrap', (_req, res) => {
     )
     .all();
   const staff = db.prepare('SELECT * FROM staff WHERE active = 1 ORDER BY id ASC').all();
-  const clients = db.prepare('SELECT * FROM clients ORDER BY id DESC').all();
+  const clients = db
+    .prepare(
+      `SELECT c.*,
+        (SELECT COALESCE(SUM(remaining_amount), 0) FROM invoices WHERE client_id = c.id AND COALESCE(is_refunded, 0) = 0) as balance_due,
+        (SELECT COUNT(*) FROM client_packages WHERE client_id = c.id AND status = 'active') as active_packages
+       FROM clients c
+       ORDER BY c.id DESC`
+    )
+    .all();
   const lowStockCount = db
     .prepare('SELECT COUNT(*) as c FROM inventory_items WHERE stock_qty <= min_stock')
     .get().c;
@@ -115,14 +123,19 @@ router.get('/dashboard', (_req, res) => {
     .prepare("SELECT COALESCE(SUM(amount), 0) as total FROM invoice_payments WHERE date(created_at) = date('now', 'localtime')")
     .get();
   const totalReceivablesRow = db
-    .prepare('SELECT COALESCE(SUM(remaining_amount), 0) as total FROM invoices WHERE remaining_amount > 0')
+    .prepare('SELECT COALESCE(SUM(remaining_amount), 0) as total FROM invoices WHERE remaining_amount > 0 AND COALESCE(is_refunded, 0) = 0')
     .get();
   const activePackagesRow = db
     .prepare("SELECT COUNT(*) as c FROM client_packages WHERE status = 'active'")
     .get();
   const clientsCountRow = db.prepare('SELECT COUNT(*) as c FROM clients').get();
   const totalCommissionsRow = db
-    .prepare('SELECT COALESCE(SUM(commission_amount), 0) as total FROM invoice_items')
+    .prepare(
+      `SELECT COALESCE(SUM(ii.commission_amount), 0) as total
+       FROM invoice_items ii
+       JOIN invoices i ON i.id = ii.invoice_id
+       WHERE COALESCE(i.is_refunded, 0) = 0`
+    )
     .get();
   const totalExpensesRow = db
     .prepare('SELECT COALESCE(SUM(amount), 0) as total FROM expenses')
@@ -138,9 +151,11 @@ router.get('/dashboard', (_req, res) => {
 
   const topServices = db
     .prepare(
-      `SELECT name_ar, name_en, item_type, SUM(qty) as total_qty, SUM(line_total) as total_sales
-       FROM invoice_items
-       GROUP BY name_ar, name_en, item_type
+      `SELECT ii.name_ar, ii.name_en, ii.item_type, SUM(ii.qty) as total_qty, SUM(ii.line_total) as total_sales
+       FROM invoice_items ii
+       JOIN invoices i ON i.id = ii.invoice_id
+       WHERE COALESCE(i.is_refunded, 0) = 0
+       GROUP BY ii.name_ar, ii.name_en, ii.item_type
        ORDER BY total_sales DESC
        LIMIT 6`
     )
@@ -187,8 +202,8 @@ router.get('/clients', (req, res) => {
     rows = db
       .prepare(
         `SELECT c.*,
-          (SELECT COALESCE(SUM(remaining_amount), 0) FROM invoices WHERE client_id = c.id) as balance_due,
-          (SELECT COALESCE(SUM(total), 0) FROM invoices WHERE client_id = c.id) as total_spent,
+          (SELECT COALESCE(SUM(remaining_amount), 0) FROM invoices WHERE client_id = c.id AND COALESCE(is_refunded, 0) = 0) as balance_due,
+          (SELECT COALESCE(SUM(total), 0) FROM invoices WHERE client_id = c.id AND COALESCE(is_refunded, 0) = 0) as total_spent,
           (SELECT COUNT(*) FROM client_packages WHERE client_id = c.id AND status = 'active') as active_packages
          FROM clients c
          WHERE c.name LIKE ? OR c.phone LIKE ?
@@ -199,8 +214,8 @@ router.get('/clients', (req, res) => {
     rows = db
       .prepare(
         `SELECT c.*,
-          (SELECT COALESCE(SUM(remaining_amount), 0) FROM invoices WHERE client_id = c.id) as balance_due,
-          (SELECT COALESCE(SUM(total), 0) FROM invoices WHERE client_id = c.id) as total_spent,
+          (SELECT COALESCE(SUM(remaining_amount), 0) FROM invoices WHERE client_id = c.id AND COALESCE(is_refunded, 0) = 0) as balance_due,
+          (SELECT COALESCE(SUM(total), 0) FROM invoices WHERE client_id = c.id AND COALESCE(is_refunded, 0) = 0) as total_spent,
           (SELECT COUNT(*) FROM client_packages WHERE client_id = c.id AND status = 'active') as active_packages
          FROM clients c
          ORDER BY c.id DESC`
@@ -487,13 +502,23 @@ router.post('/invoices', (req, res) => {
     const taxAmount = Math.round((taxableBase * taxRate) / 100);
     const total = taxableBase + taxAmount;
 
-    const validPayments = (Array.isArray(payments) ? payments : [])
+    const rawPayments = (Array.isArray(payments) ? payments : [])
       .filter((p) => Number(p.amount) > 0)
       .map((p) => ({
         amount: Number(p.amount),
         method: p.method || 'cash',
         note: p.note || '',
       }));
+
+    // Cap recorded payments to invoice total so over-tendered cash change never inflates revenue
+    let remainingCap = total;
+    const validPayments = [];
+    for (const p of rawPayments) {
+      if (remainingCap <= 0) break;
+      const applied = Math.min(p.amount, remainingCap);
+      validPayments.push({ ...p, amount: applied });
+      remainingCap -= applied;
+    }
 
     const paidAmount = validPayments.reduce((sum, p) => sum + p.amount, 0);
     const remainingAmount = Math.max(0, total - paidAmount);
@@ -669,6 +694,8 @@ router.post('/invoices/:id/refund', (req, res) => {
     ).run(String(reason || '').trim(), invoiceId);
 
     db.prepare('UPDATE invoice_items SET commission_amount = 0 WHERE invoice_id = ?').run(invoiceId);
+    // Cancel any unused packages spawned by this refunded invoice
+    db.prepare("DELETE FROM client_packages WHERE invoice_id = ? AND used_sessions = 0").run(invoiceId);
 
     db.exec('COMMIT');
     res.json(getFullInvoice(invoiceId));
@@ -757,14 +784,52 @@ router.delete('/packages/:id', (req, res) => {
   res.json({ ok: true });
 });
 
+router.post('/packages/:id/undo-session', (req, res) => {
+  const pkgId = Number(req.params.id);
+  const pkg = db.prepare('SELECT * FROM client_packages WHERE id = ?').get(pkgId);
+  if (!pkg) return res.status(404).json({ error: 'Package not found' });
+  if (pkg.used_sessions <= 0) return res.status(400).json({ error: 'No sessions to undo' });
+
+  const lastRedemption = db
+    .prepare('SELECT * FROM session_redemptions WHERE client_package_id = ? ORDER BY id DESC LIMIT 1')
+    .get(pkgId);
+
+  db.exec('BEGIN');
+  try {
+    if (lastRedemption) {
+      db.prepare('DELETE FROM session_redemptions WHERE id = ?').run(lastRedemption.id);
+    }
+    const nextUsed = Math.max(0, pkg.used_sessions - 1);
+    db.prepare("UPDATE client_packages SET used_sessions = ?, status = 'active' WHERE id = ?").run(
+      nextUsed,
+      pkgId
+    );
+    // Restore linked consumable
+    if (pkg.catalog_id) {
+      const cat = db.prepare('SELECT inventory_item_id, consumable_qty FROM catalog WHERE id = ?').get(pkg.catalog_id);
+      if (cat?.inventory_item_id && cat?.consumable_qty > 0) {
+        db.prepare('UPDATE inventory_items SET stock_qty = stock_qty + ? WHERE id = ?').run(
+          cat.consumable_qty,
+          cat.inventory_item_id
+        );
+      }
+    }
+    db.exec('COMMIT');
+    res.json({ ok: true, used_sessions: nextUsed });
+  } catch (err) {
+    db.exec('ROLLBACK');
+    res.status(500).json({ error: 'Failed to undo session' });
+  }
+});
+
 // --- STAFF & COMMISSIONS ---
 router.get('/staff', (_req, res) => {
   const rows = db
     .prepare(
       `SELECT s.*,
-        (SELECT COUNT(*) FROM invoice_items ii WHERE ii.staff_id = s.id) as sessions_billed,
-        (SELECT COALESCE(SUM(line_total), 0) FROM invoice_items ii WHERE ii.staff_id = s.id) as total_revenue,
-        (SELECT COALESCE(SUM(commission_amount), 0) FROM invoice_items ii WHERE ii.staff_id = s.id) as total_commission,
+        (SELECT COUNT(*) FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id WHERE ii.staff_id = s.id AND COALESCE(i.is_refunded, 0) = 0) as sessions_billed,
+        (SELECT COALESCE(SUM(ii.line_total), 0) FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id WHERE ii.staff_id = s.id AND COALESCE(i.is_refunded, 0) = 0) as total_revenue,
+        (SELECT COALESCE(SUM(ii.commission_amount), 0) FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id WHERE ii.staff_id = s.id AND COALESCE(i.is_refunded, 0) = 0) as total_commission,
         (SELECT COUNT(*) FROM session_redemptions sr WHERE sr.staff_id = s.id) as package_sessions_done
        FROM staff s
        WHERE s.active = 1
@@ -980,19 +1045,47 @@ router.post('/shifts/:id/close', (req, res) => {
     db
       .prepare("SELECT COALESCE(SUM(amount), 0) as total FROM invoice_payments WHERE shift_id = ? AND method = 'cash'")
       .get(id).total || 0;
+  const visaIn =
+    db
+      .prepare("SELECT COALESCE(SUM(amount), 0) as total FROM invoice_payments WHERE shift_id = ? AND method = 'visa'")
+      .get(id).total || 0;
+  const instapayIn =
+    db
+      .prepare("SELECT COALESCE(SUM(amount), 0) as total FROM invoice_payments WHERE shift_id = ? AND method = 'instapay'")
+      .get(id).total || 0;
+  const walletIn =
+    db
+      .prepare("SELECT COALESCE(SUM(amount), 0) as total FROM invoice_payments WHERE shift_id = ? AND method = 'wallet'")
+      .get(id).total || 0;
   const totalExpenses =
     db.prepare('SELECT COALESCE(SUM(amount), 0) as total FROM expenses WHERE shift_id = ?').get(id).total || 0;
   const totalDeposits =
     db.prepare("SELECT COALESCE(SUM(amount), 0) as total FROM treasury_movements WHERE shift_id = ? AND type = 'in'").get(id).total || 0;
   const totalWithdrawals =
     db.prepare("SELECT COALESCE(SUM(amount), 0) as total FROM treasury_movements WHERE shift_id = ? AND type = 'out'").get(id).total || 0;
+  const invCount =
+    db.prepare('SELECT COUNT(*) as c FROM invoices WHERE shift_id = ? AND COALESCE(is_refunded, 0) = 0').get(id).c || 0;
   const expectedCash = Number(shift.opening_cash) + cashIn + totalDeposits - totalExpenses - totalWithdrawals;
 
   db.prepare(
     `UPDATE shifts
-     SET closing_cash = ?, expected_cash = ?, status = 'closed', notes = ?, closed_at = datetime('now', 'localtime')
+     SET closing_cash = ?, expected_cash = ?, visa_total = ?, instapay_total = ?, wallet_total = ?,
+         expenses_total = ?, deposits_total = ?, withdrawals_total = ?, invoices_count = ?,
+         status = 'closed', notes = ?, closed_at = datetime('now', 'localtime')
      WHERE id = ?`
-  ).run(Number(closing_cash), expectedCash, notes, id);
+  ).run(
+    Number(closing_cash),
+    expectedCash,
+    visaIn,
+    instapayIn,
+    walletIn,
+    totalExpenses,
+    totalDeposits,
+    totalWithdrawals,
+    invCount,
+    notes,
+    id
+  );
 
   res.json(db.prepare('SELECT * FROM shifts WHERE id = ?').get(id));
 });
@@ -1292,9 +1385,32 @@ router.put('/appointments/:id', (req, res) => {
 
 router.delete('/invoices/:id', (req, res) => {
   const id = Number(req.params.id);
-  db.prepare('UPDATE appointments SET invoice_id = NULL WHERE invoice_id = ?').run(id);
-  db.prepare('DELETE FROM invoices WHERE id = ?').run(id);
-  res.json({ ok: true });
+  db.exec('BEGIN');
+  try {
+    const inv = db.prepare('SELECT * FROM invoices WHERE id = ?').get(id);
+    if (inv && !inv.is_refunded) {
+      const items = db.prepare('SELECT * FROM invoice_items WHERE invoice_id = ?').all(id);
+      for (const it of items) {
+        if (it.catalog_id && it.item_type !== 'package') {
+          const cat = db.prepare('SELECT inventory_item_id, consumable_qty FROM catalog WHERE id = ?').get(it.catalog_id);
+          if (cat?.inventory_item_id && cat?.consumable_qty > 0) {
+            db.prepare('UPDATE inventory_items SET stock_qty = stock_qty + ? WHERE id = ?').run(
+              cat.consumable_qty * it.qty,
+              cat.inventory_item_id
+            );
+          }
+        }
+      }
+    }
+    db.prepare('DELETE FROM client_packages WHERE invoice_id = ?').run(id);
+    db.prepare('UPDATE appointments SET invoice_id = NULL WHERE invoice_id = ?').run(id);
+    db.prepare('DELETE FROM invoices WHERE id = ?').run(id);
+    db.exec('COMMIT');
+    res.json({ ok: true });
+  } catch {
+    db.exec('ROLLBACK');
+    res.status(500).json({ error: 'Failed to delete invoice' });
+  }
 });
 
 router.post('/admin/reset-transactions', (_req, res) => {
@@ -1425,9 +1541,10 @@ router.get('/reports/daily', (req, res) => {
   });
 });
 
-// --- FULL BACKUP EXPORT ---
+// --- FULL BACKUP EXPORT & RESTORE ---
 router.get('/admin/backup', (_req, res) => {
   const backup = {
+    version: 2,
     exported_at: new Date().toISOString(),
     clinic_settings: db.prepare('SELECT * FROM clinic_settings').all(),
     staff: db.prepare('SELECT * FROM staff').all(),
@@ -1442,6 +1559,64 @@ router.get('/admin/backup', (_req, res) => {
     session_redemptions: db.prepare('SELECT * FROM session_redemptions').all(),
     appointments: db.prepare('SELECT * FROM appointments').all(),
     expenses: db.prepare('SELECT * FROM expenses').all(),
+    treasury_movements: db.prepare('SELECT * FROM treasury_movements').all(),
   };
   res.json(backup);
+});
+
+router.post('/admin/restore', (req, res) => {
+  const b = req.body;
+  if (!b || typeof b !== 'object' || !Array.isArray(b.catalog) || !Array.isArray(b.staff)) {
+    return res.status(400).json({ error: 'Invalid backup file format' });
+  }
+
+  const tablesInDeleteOrder = [
+    'session_redemptions',
+    'client_packages',
+    'invoice_payments',
+    'invoice_items',
+    'appointments',
+    'invoices',
+    'expenses',
+    'treasury_movements',
+    'shifts',
+    'clients',
+    'catalog',
+    'inventory_items',
+    'staff',
+    'clinic_settings',
+  ];
+
+  const tablesInInsertOrder = [...tablesInDeleteOrder].reverse();
+
+  db.exec('PRAGMA foreign_keys = OFF;');
+  db.exec('BEGIN');
+  try {
+    for (const tbl of tablesInDeleteOrder) {
+      db.exec(`DELETE FROM ${tbl}`);
+    }
+    for (const tbl of tablesInInsertOrder) {
+      const rows = Array.isArray(b[tbl]) ? b[tbl] : [];
+      if (rows.length === 0) continue;
+      const tableCols = db
+        .prepare(`PRAGMA table_info(${tbl})`)
+        .all()
+        .map((c) => c.name);
+      for (const row of rows) {
+        const keys = Object.keys(row).filter((k) => tableCols.includes(k));
+        if (keys.length === 0) continue;
+        const placeholders = keys.map(() => '?').join(', ');
+        const values = keys.map((k) => row[k]);
+        db.prepare(`INSERT INTO ${tbl} (${keys.join(', ')}) VALUES (${placeholders})`).run(...values);
+      }
+    }
+    db.exec('COMMIT');
+    db.exec('PRAGMA foreign_keys = ON;');
+    res.json({ ok: true });
+  } catch (err) {
+    db.exec('ROLLBACK');
+    db.exec('PRAGMA foreign_keys = ON;');
+    console.error('Restore failed:', err);
+    res.status(500).json({ error: 'Failed to restore backup' });
+  }
 });

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { Appointment, CatalogItem, Client, ClinicSettings, Invoice, Lang, PaymentMethod, StaffMember } from '../types';
 import { formatMoney, translations } from '../i18n';
@@ -38,6 +38,7 @@ interface PosPageProps {
   onClearPrefill: () => void;
   onRefreshBootstrap: () => Promise<void>;
   onInvoiceCreated: (invoice: Invoice) => void;
+  onNotify: (msg: string) => void;
 }
 
 export function PosPage({
@@ -50,11 +51,14 @@ export function PosPage({
   onClearPrefill,
   onRefreshBootstrap,
   onInvoiceCreated,
+  onNotify,
 }: PosPageProps) {
   const t = translations[lang];
-  const [filterType, setFilterType] = useState<'all' | 'service' | 'package' | 'product'>('all');
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [filterCategory, setFilterCategory] = useState<string>('all');
   const [search, setSearch] = useState('');
   const [selectedClientId, setSelectedClientId] = useState<string>('');
+  const [selectedClientDetails, setSelectedClientDetails] = useState<any>(null);
   const [quickClientName, setQuickClientName] = useState<string>('');
   const [quickClientPhone, setQuickClientPhone] = useState<string>('');
   const [clientQuery, setClientQuery] = useState<string>('');
@@ -122,10 +126,39 @@ export function PosPage({
   const [customName, setCustomName] = useState('');
   const [customPrice, setCustomPrice] = useState('');
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        searchRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  useEffect(() => {
+    if (!selectedClientId) {
+      setSelectedClientDetails(null);
+      return;
+    }
+    api.getClientDetails(Number(selectedClientId)).then(setSelectedClientDetails).catch(() => {});
+  }, [selectedClientId]);
+
+  const categories = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const c of catalog) {
+      if (!seen.has(c.category_ar)) {
+        seen.set(c.category_ar, lang === 'ar' ? c.category_ar : c.category_en);
+      }
+    }
+    return Array.from(seen.entries());
+  }, [catalog, lang]);
+
   const filteredCatalog = useMemo(() => {
     const q = search.trim().toLowerCase();
     return catalog.filter((item) => {
-      if (filterType !== 'all' && item.type !== filterType) return false;
+      if (filterCategory !== 'all' && item.category_ar !== filterCategory) return false;
       if (!q) return true;
       return (
         item.name_ar.toLowerCase().includes(q) ||
@@ -134,7 +167,16 @@ export function PosPage({
         item.category_en.toLowerCase().includes(q)
       );
     });
-  }, [catalog, filterType, search]);
+  }, [catalog, filterCategory, search]);
+
+  const handleQuickRedeemInPos = async (pkgId: number, pkgName: string) => {
+    await api.redeemSession(pkgId, { staff_id: staff[0]?.id ?? null, notes: '' });
+    if (selectedClientId) {
+      setSelectedClientDetails(await api.getClientDetails(Number(selectedClientId)));
+    }
+    await onRefreshBootstrap();
+    onNotify(lang === 'ar' ? `تم تسجيل جلسة من ${pkgName}` : `Session logged for ${pkgName}`);
+  };
 
   const subtotal = useMemo(
     () => cart.reduce((sum, line) => sum + line.unit_price * line.qty, 0),
@@ -368,9 +410,10 @@ export function PosPage({
               }}
             />
             <input
+              ref={searchRef}
               className="input"
               style={{ paddingInlineStart: 36 }}
-              placeholder={t.searchCatalog}
+              placeholder={lang === 'ar' ? 'ابحث عن جلسة أو باقة أو منتج... (F2)' : 'Search treatments, packages, or products... (F2)'}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -382,18 +425,17 @@ export function PosPage({
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <div className="pills">
-            {(
-              [
-                ['all', t.all],
-                ['service', t.services],
-                ['package', t.packages],
-                ['product', lang === 'ar' ? 'منتجات العناية' : t.products],
-              ] as const
-            ).map(([key, label]) => (
+            <button
+              className={`pill ${filterCategory === 'all' ? 'active' : ''}`}
+              onClick={() => setFilterCategory('all')}
+            >
+              {t.all}
+            </button>
+            {categories.map(([key, label]) => (
               <button
                 key={key}
-                className={`pill ${filterType === key ? 'active' : ''}`}
-                onClick={() => setFilterType(key)}
+                className={`pill ${filterCategory === key ? 'active' : ''}`}
+                onClick={() => setFilterCategory(key)}
               >
                 {label}
               </button>
@@ -497,34 +539,89 @@ export function PosPage({
 
           <div>
             {selectedClientId ? (
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  padding: '7px 10px',
-                  border: '1px solid var(--border-strong)',
-                  borderRadius: 'var(--radius-sm)',
-                  background: 'var(--brand-soft)',
-                  fontSize: '0.84rem',
-                }}
-              >
-                <div>
-                  <strong>{clients.find((c) => String(c.id) === selectedClientId)?.name}</strong>{' '}
-                  <span className="tabular" style={{ color: 'var(--text-muted)' }}>
-                    ({clients.find((c) => String(c.id) === selectedClientId)?.phone})
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  className="qty-btn"
-                  onClick={() => {
-                    setSelectedClientId('');
-                    setClientQuery('');
+              <div style={{ display: 'grid', gap: 6 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    padding: '7px 10px',
+                    border: '1px solid var(--border-strong)',
+                    borderRadius: 'var(--radius-sm)',
+                    background: 'var(--peony-soft)',
+                    fontSize: '0.84rem',
                   }}
                 >
-                  ×
-                </button>
+                  <div>
+                    <strong>{clients.find((c) => String(c.id) === selectedClientId)?.name}</strong>{' '}
+                    <span className="tabular" style={{ color: 'var(--text-muted)' }}>
+                      ({clients.find((c) => String(c.id) === selectedClientId)?.phone})
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="qty-btn"
+                    onClick={() => {
+                      setSelectedClientId('');
+                      setClientQuery('');
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
+
+                {/* Live Client Context: Allergies, Balance Due, Active Packages */}
+                {selectedClientDetails?.client?.allergies &&
+                  selectedClientDetails.client.allergies !== 'لا يوجد' && (
+                    <div style={{ fontSize: '0.76rem', color: 'var(--amber)', background: 'var(--amber-soft)', padding: '5px 9px', borderRadius: 6, fontWeight: 600 }}>
+                      {lang === 'ar' ? 'تنبيه حساسية:' : 'Allergy:'} {selectedClientDetails.client.allergies}
+                    </div>
+                  )}
+
+                {Number(clients.find((c) => String(c.id) === selectedClientId)?.balance_due || 0) > 0 && (
+                  <div style={{ fontSize: '0.76rem', color: 'var(--rose)', background: 'var(--rose-soft)', padding: '5px 9px', borderRadius: 6, fontWeight: 700, display: 'flex', justifyContent: 'space-between' }}>
+                    <span>{lang === 'ar' ? 'متبقي سابق على العميلة' : 'Previous Balance Due'}</span>
+                    <span className="tabular">
+                      {formatMoney(Number(clients.find((c) => String(c.id) === selectedClientId)?.balance_due || 0), lang)}
+                    </span>
+                  </div>
+                )}
+
+                {(selectedClientDetails?.packages || [])
+                  .filter((p: any) => p.status === 'active')
+                  .map((p: any) => (
+                    <div
+                      key={p.id}
+                      style={{
+                        fontSize: '0.76rem',
+                        background: 'var(--surface-soft)',
+                        border: '1px solid var(--border)',
+                        padding: '6px 9px',
+                        borderRadius: 6,
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 8,
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontWeight: 700 }}>{lang === 'ar' ? p.package_name_ar : p.package_name_en}</div>
+                        <div className="tabular" style={{ color: 'var(--text-muted)' }}>
+                          {lang === 'ar'
+                            ? `متبقي ${p.total_sessions - p.used_sessions} من ${p.total_sessions} جلسات`
+                            : `${p.total_sessions - p.used_sessions} of ${p.total_sessions} sessions left`}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        style={{ padding: '4px 8px', fontSize: '0.72rem' }}
+                        onClick={() => handleQuickRedeemInPos(p.id, lang === 'ar' ? p.package_name_ar : p.package_name_en)}
+                      >
+                        {lang === 'ar' ? 'تسجيل جلسة' : 'Log Visit'}
+                      </button>
+                    </div>
+                  ))}
               </div>
             ) : (
               <div style={{ position: 'relative' }}>

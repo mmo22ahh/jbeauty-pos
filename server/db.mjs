@@ -215,6 +215,13 @@ export function initSchema() {
   safeAlter("ALTER TABLE invoices ADD COLUMN refund_reason TEXT DEFAULT ''");
   safeAlter("ALTER TABLE session_redemptions ADD COLUMN lot_number TEXT DEFAULT ''");
   safeAlter('ALTER TABLE session_redemptions ADD COLUMN consent_signed INTEGER NOT NULL DEFAULT 1');
+  safeAlter('ALTER TABLE shifts ADD COLUMN visa_total REAL NOT NULL DEFAULT 0');
+  safeAlter('ALTER TABLE shifts ADD COLUMN instapay_total REAL NOT NULL DEFAULT 0');
+  safeAlter('ALTER TABLE shifts ADD COLUMN wallet_total REAL NOT NULL DEFAULT 0');
+  safeAlter('ALTER TABLE shifts ADD COLUMN expenses_total REAL NOT NULL DEFAULT 0');
+  safeAlter('ALTER TABLE shifts ADD COLUMN deposits_total REAL NOT NULL DEFAULT 0');
+  safeAlter('ALTER TABLE shifts ADD COLUMN withdrawals_total REAL NOT NULL DEFAULT 0');
+  safeAlter('ALTER TABLE shifts ADD COLUMN invoices_count INTEGER NOT NULL DEFAULT 0');
 }
 
 export function seedIfEmpty() {

@@ -416,6 +416,8 @@ export function ShiftsPage({ lang, onRefreshBootstrap }: ShiftsPageProps) {
                 <th>{t.openingCash}</th>
                 <th>{t.expectedCash}</th>
                 <th>{t.actualCash}</th>
+                <th>{isRtl ? 'غير نقدي' : 'Non-Cash'}</th>
+                <th>{isRtl ? 'المصروفات' : 'Expenses'}</th>
                 <th>{t.difference}</th>
                 <th>{t.date}</th>
               </tr>
@@ -426,6 +428,7 @@ export function ShiftsPage({ lang, onRefreshBootstrap }: ShiftsPageProps) {
                   s.closing_cash != null && s.expected_cash != null
                     ? Number(s.closing_cash) - Number(s.expected_cash)
                     : null;
+                const nonCash = Number(s.visa_total || 0) + Number(s.instapay_total || 0) + Number(s.wallet_total || 0);
                 return (
                   <tr key={s.id}>
                     <td className="tabular">#{s.id}</td>
@@ -433,6 +436,8 @@ export function ShiftsPage({ lang, onRefreshBootstrap }: ShiftsPageProps) {
                     <td className="tabular">{formatMoney(s.opening_cash, lang)}</td>
                     <td className="tabular">{s.expected_cash != null ? formatMoney(s.expected_cash, lang) : '—'}</td>
                     <td className="tabular">{s.closing_cash != null ? formatMoney(s.closing_cash, lang) : '—'}</td>
+                    <td className="tabular">{s.status === 'closed' ? formatMoney(nonCash, lang) : '—'}</td>
+                    <td className="tabular">{s.status === 'closed' ? formatMoney(s.expenses_total || 0, lang) : '—'}</td>
                     <td className="tabular" style={{ fontWeight: 700, color: diff && diff < 0 ? 'var(--rose)' : 'var(--emerald)' }}>
                       {diff != null ? formatMoney(diff, lang) : <span className="badge badge-paid">{t.active}</span>}
                     </td>

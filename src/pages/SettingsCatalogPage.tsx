@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Settings, PlusCircle, Pencil, Trash2, Download, CheckCircle2, Sparkles, Layers, ShoppingBag } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Settings, PlusCircle, Pencil, Trash2, Download, Upload, CheckCircle2 } from 'lucide-react';
 import { CatalogItem, ClinicSettings, InventoryItem, Lang } from '../types';
 import { formatMoney, translations } from '../i18n';
 import { api } from '../api';
@@ -21,6 +21,7 @@ export function SettingsCatalogPage({
   const [tab, setTab] = useState<'catalog' | 'profile'>('catalog');
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [savedMsg, setSavedMsg] = useState('');
+  const restoreInputRef = useRef<HTMLInputElement>(null);
 
   // Clinic profile form
   const [form, setForm] = useState<ClinicSettings>(
@@ -137,6 +138,24 @@ export function SettingsCatalogPage({
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
+  const handleRestoreFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      await api.restoreBackup(parsed);
+      await onRefreshBootstrap();
+      setSavedMsg(lang === 'ar' ? 'تم استعادة النسخة الاحتياطية بنجاح!' : 'Backup restored successfully!');
+      setTimeout(() => setSavedMsg(''), 3000);
+    } catch {
+      setSavedMsg(lang === 'ar' ? 'ملف النسخة الاحتياطية غير صالح.' : 'Invalid backup file.');
+      setTimeout(() => setSavedMsg(''), 3000);
+    } finally {
+      e.target.value = '';
+    }
+  };
+
   const handleResetAll = async () => {
     const ok = window.confirm(
       lang === 'ar'
@@ -197,10 +216,7 @@ export function SettingsCatalogPage({
                       </div>
                     </td>
                     <td>
-                      <span className={`catalog-tag tag-${item.type}`}>
-                        {item.type === 'service' && <Sparkles size={12} />}
-                        {item.type === 'package' && <Layers size={12} />}
-                        {item.type === 'product' && <ShoppingBag size={12} />}
+                      <span className="catalog-tag">
                         {item.type === 'service' ? t.services : item.type === 'package' ? t.packages : t.products}
                       </span>
                     </td>
@@ -382,6 +398,17 @@ export function SettingsCatalogPage({
                   <Download size={14} />
                   {lang === 'ar' ? 'تحميل نسخة احتياطية' : 'Download Backup'}
                 </button>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => restoreInputRef.current?.click()}>
+                  <Upload size={14} />
+                  {lang === 'ar' ? 'استعادة نسخة احتياطية' : 'Restore Backup'}
+                </button>
+                <input
+                  ref={restoreInputRef}
+                  type="file"
+                  accept="application/json"
+                  style={{ display: 'none' }}
+                  onChange={handleRestoreFile}
+                />
                 <button type="button" className="btn btn-danger btn-sm" onClick={handleResetAll}>
                   <Trash2 size={14} />
                   {lang === 'ar' ? 'تصفير بيانات التجربة' : 'Reset Test Data'}

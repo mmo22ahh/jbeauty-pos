@@ -52,6 +52,8 @@ export const api = {
   getPackages: () => request<any[]>('/packages'),
   redeemSession: (id: number, body: any) =>
     request<any>(`/packages/${id}/redeem`, { method: 'POST', body: JSON.stringify(body) }),
+  undoPackageSession: (id: number) =>
+    request<any>(`/packages/${id}/undo-session`, { method: 'POST' }),
   deletePackage: (id: number) => request<any>(`/packages/${id}`, { method: 'DELETE' }),
 
   // Staff
@@ -102,5 +104,7 @@ export const api = {
   getDailyReport: (from: string, to?: string) =>
     request<any>(`/reports/daily?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to || from)}`),
   getBackup: () => request<any>('/admin/backup'),
+  restoreBackup: (backup: any) =>
+    request<any>('/admin/restore', { method: 'POST', body: JSON.stringify(backup) }),
   resetTransactions: () => request<any>('/admin/reset-transactions', { method: 'POST' }),
 };

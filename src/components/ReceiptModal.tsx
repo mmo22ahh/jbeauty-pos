@@ -17,6 +17,8 @@ interface ReceiptModalProps {
 export function ReceiptModal({ invoice, lang, settings, role, onUpdated, onClose }: ReceiptModalProps) {
   const [shareHint, setShareHint] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showRefundBox, setShowRefundBox] = useState(false);
+  const [refundReason, setRefundReason] = useState('');
 
   if (!invoice) return null;
   const t = translations[lang];
@@ -24,10 +26,11 @@ export function ReceiptModal({ invoice, lang, settings, role, onUpdated, onClose
   const clinicAddr = lang === 'ar' ? settings?.address_ar : settings?.address_en;
   const footerText = (lang === 'ar' ? settings?.receipt_footer_ar : settings?.receipt_footer_en) || t.thankYou;
 
-  const handleRefund = async () => {
-    const reason = window.prompt(t.refundReasonPrompt, '');
-    if (reason === null) return;
-    const updated = await api.refundInvoice(invoice.id, reason);
+  const handleConfirmRefund = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const updated = await api.refundInvoice(invoice.id, refundReason);
+    setShowRefundBox(false);
+    setRefundReason('');
     onUpdated?.(updated);
   };
 
@@ -232,10 +235,10 @@ export function ReceiptModal({ invoice, lang, settings, role, onUpdated, onClose
             </button>
           </div>
 
-          {role === 'admin' && !invoice.is_refunded && (
+          {role === 'admin' && !invoice.is_refunded && !showRefundBox && (
             <button
               type="button"
-              onClick={handleRefund}
+              onClick={() => setShowRefundBox(true)}
               style={{
                 marginTop: 10,
                 width: '100%',
@@ -256,6 +259,29 @@ export function ReceiptModal({ invoice, lang, settings, role, onUpdated, onClose
               <RotateCcw size={13} />
               {t.refundInvoice}
             </button>
+          )}
+
+          {showRefundBox && (
+            <form
+              onSubmit={handleConfirmRefund}
+              style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border)', display: 'grid', gap: 8 }}
+            >
+              <input
+                className="input"
+                placeholder={t.refundReasonPrompt}
+                value={refundReason}
+                onChange={(e) => setRefundReason(e.target.value)}
+                autoFocus
+              />
+              <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowRefundBox(false)}>
+                  {t.cancel}
+                </button>
+                <button type="submit" className="btn btn-danger btn-sm">
+                  {lang === 'ar' ? 'تأكيد المرتجع' : 'Confirm Refund'}
+                </button>
+              </div>
+            </form>
           )}
         </div>
       </div>

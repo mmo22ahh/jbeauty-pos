@@ -35,6 +35,12 @@ export function App() {
   const [adminTab, setAdminTab] = useState<'catalog' | 'inventory' | 'staff'>('catalog');
   const [role, setRole] = useState<UserRole>('admin');
   const [locked, setLocked] = useState(false);
+  const [toast, setToast] = useState('');
+
+  const notify = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(''), 2800);
+  };
   const [shift, setShift] = useState<Shift | null>(null);
   const [settings, setSettings] = useState<ClinicSettings | null>(null);
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
@@ -160,6 +166,7 @@ export function App() {
             onClearPrefill={() => setPrefillAppointment(null)}
             onRefreshBootstrap={loadBootstrap}
             onInvoiceCreated={(inv) => setReceiptInvoice(inv)}
+            onNotify={notify}
           />
         )}
 
@@ -307,12 +314,14 @@ export function App() {
         onClose={() => setReceiptInvoice(null)}
       />
 
+      {toast && <div className="toast">{toast}</div>}
+
       {locked && (
         <div
           style={{
             position: 'fixed',
             inset: 0,
-            background: '#3b1524',
+            background: '#faf8f9',
             display: 'grid',
             placeItems: 'center',
             zIndex: 200,

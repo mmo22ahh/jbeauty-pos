@@ -4,10 +4,8 @@ import {
   Users,
   Wallet,
   Settings,
-  ShieldCheck,
   Lock,
   Download,
-  Languages,
 } from 'lucide-react';
 import { ClinicSettings, Lang, Shift, UserRole } from '../types';
 import { translations } from '../i18n';
@@ -49,7 +47,7 @@ export function Sidebar({
   const brandName = settings?.clinic_name || 'jBeauty';
 
   const items: { key: PageKey; label: string; icon: any; badge?: number; adminOnly?: boolean }[] = [
-    { key: 'pos', label: lang === 'ar' ? 'الكاشير' : 'Cashier POS', icon: ShoppingBag },
+    { key: 'pos', label: lang === 'ar' ? 'الكاشير' : 'Cashier', icon: ShoppingBag },
     {
       key: 'appointments',
       label: lang === 'ar' ? 'الحجوزات' : 'Bookings',
@@ -63,7 +61,7 @@ export function Sidebar({
     },
     {
       key: 'shifts',
-      label: lang === 'ar' ? 'اليومية والدرج' : 'Daily Ledger',
+      label: lang === 'ar' ? 'الخزنة والجرد' : 'Treasury & Audit',
       icon: Wallet,
     },
     {
@@ -81,7 +79,7 @@ export function Sidebar({
     <aside className="sidebar">
       <div className="brand">
         <h1>{brandName}</h1>
-        <p>{lang === 'ar' ? 'د. جومانه • عيادة التجميل' : 'Dr. Jomana • Aesthetics Clinic'}</p>
+        <p>{lang === 'ar' ? 'د. جومانه' : 'Dr. Jomana'}</p>
       </div>
 
       <nav className="nav-list">
@@ -93,7 +91,7 @@ export function Sidebar({
               className={`nav-item ${activePage === item.key ? 'active' : ''}`}
               onClick={() => onNavigate(item.key)}
             >
-              <Icon size={17} />
+              <Icon size={16} strokeWidth={1.7} />
               <span>{item.label}</span>
               {item.badge ? <span className="nav-badge tabular">{item.badge}</span> : null}
             </button>
@@ -107,26 +105,25 @@ export function Sidebar({
           <span>{shift ? t.shiftOpen : t.shiftClosed}</span>
         </div>
 
-        <button className="sidebar-btn" onClick={onOpenPinModal}>
-          <ShieldCheck size={15} />
-          <span>{role === 'admin' ? t.roleAdmin : t.roleCashier}</span>
-        </button>
-
-        <button className="sidebar-btn" onClick={onLockScreen}>
-          <Lock size={15} />
-          <span>{lang === 'ar' ? 'قفل الشاشة' : 'Lock Screen'}</span>
-        </button>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+          <button className="sidebar-btn" onClick={onOpenPinModal}>
+            {role === 'admin' ? (lang === 'ar' ? 'أدمن' : 'Admin') : lang === 'ar' ? 'كاشير' : 'Cashier'}
+          </button>
+          <button className="sidebar-btn" onClick={onLockScreen} title={lang === 'ar' ? 'قفل الشاشة' : 'Lock'}>
+            <Lock size={13} strokeWidth={1.8} />
+            <span>{lang === 'ar' ? 'قفل' : 'Lock'}</span>
+          </button>
+        </div>
 
         {canInstallPwa && (
-          <button className="btn btn-emerald btn-sm" onClick={onInstallPwa}>
-            <Download size={14} />
+          <button className="btn btn-primary btn-sm" onClick={onInstallPwa}>
+            <Download size={13} />
             <span>{t.installApp}</span>
           </button>
         )}
 
         <button className="sidebar-btn" onClick={onToggleLang}>
-          <Languages size={15} />
-          <span>{lang === 'ar' ? 'English' : 'العربية'}</span>
+          {lang === 'ar' ? 'English' : 'العربية'}
         </button>
       </div>
     </aside>
