@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Clock, PlusCircle, Lock, Unlock } from 'lucide-react';
+import { Clock, PlusCircle, Lock, Unlock, Trash2 } from 'lucide-react';
 import { Lang } from '../types';
 import { formatMoney, translations } from '../i18n';
 import { api } from '../api';
@@ -46,6 +46,12 @@ export function ShiftsPage({ lang, onRefreshBootstrap }: ShiftsPageProps) {
     });
     setExpDesc('');
     setExpAmount('');
+    await load();
+  };
+
+  const handleDeleteExpense = async (id: number) => {
+    if (!window.confirm(lang === 'ar' ? 'هل تريد حذف هذا المصروف؟' : 'Delete this expense?')) return;
+    await api.deleteExpense(id);
     await load();
   };
 
@@ -154,6 +160,7 @@ export function ShiftsPage({ lang, onRefreshBootstrap }: ShiftsPageProps) {
                       <th>{t.expenseDesc}</th>
                       <th>{t.expenseAmount}</th>
                       <th>{t.date}</th>
+                      <th></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -165,6 +172,11 @@ export function ShiftsPage({ lang, onRefreshBootstrap }: ShiftsPageProps) {
                         </td>
                         <td className="tabular" style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>
                           {ex.created_at}
+                        </td>
+                        <td style={{ textAlign: 'end' }}>
+                          <button className="btn btn-danger btn-sm" title={t.delete} onClick={() => handleDeleteExpense(ex.id)}>
+                            <Trash2 size={14} />
+                          </button>
                         </td>
                       </tr>
                     ))}

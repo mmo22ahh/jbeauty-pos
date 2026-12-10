@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Search, UserPlus, Banknote, AlertTriangle } from 'lucide-react';
+import { Search, UserPlus, Banknote, AlertTriangle, Trash2 } from 'lucide-react';
 import { Client, Invoice, Lang, PaymentMethod } from '../types';
 import { formatMoney, translations } from '../i18n';
 import { api } from '../api';
@@ -50,6 +50,19 @@ export function ClientsPage({ lang, onRefreshBootstrap, onViewInvoice }: Clients
     setAllergies('');
     setNotes('');
     setShowAdd(false);
+    await load();
+    await onRefreshBootstrap();
+  };
+
+  const handleDeleteClient = async (id: number, clientName: string) => {
+    const ok = window.confirm(
+      lang === 'ar'
+        ? `هل تريد حذف العميل "${clientName}" نهائياً؟`
+        : `Delete client "${clientName}" permanently?`
+    );
+    if (!ok) return;
+    await api.deleteClient(id);
+    if (selectedDetails?.client?.id === id) setSelectedDetails(null);
     await load();
     await onRefreshBootstrap();
   };
@@ -117,13 +130,14 @@ export function ClientsPage({ lang, onRefreshBootstrap, onViewInvoice }: Clients
                   <th>{t.phone}</th>
                   <th>{t.totalSpent}</th>
                   <th>{t.balanceDue}</th>
+                  <th></th>
                 </tr>
               </thead>
               <tbody>
                 {clients.map((c) => (
                   <tr
                     key={c.id}
-                    style={{ cursor: 'pointer', background: selectedDetails?.client.id === c.id ? 'var(--accent-soft)' : undefined }}
+                    style={{ cursor: 'pointer', background: selectedDetails?.client.id === c.id ? 'var(--brand-soft)' : undefined }}
                     onClick={() => openDetails(c.id)}
                   >
                     <td style={{ fontWeight: 700 }}>{c.name}</td>
@@ -135,6 +149,15 @@ export function ClientsPage({ lang, onRefreshBootstrap, onViewInvoice }: Clients
                       ) : (
                         <span className="badge badge-paid">0</span>
                       )}
+                    </td>
+                    <td style={{ textAlign: 'end' }} onClick={(e) => e.stopPropagation()}>
+                      <button
+                        className="btn btn-danger btn-sm"
+                        title={t.delete}
+                        onClick={() => handleDeleteClient(c.id, c.name)}
+                      >
+                        <Trash2 size={14} />
+                      </button>
                     </td>
                   </tr>
                 ))}

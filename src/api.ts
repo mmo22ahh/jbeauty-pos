@@ -19,6 +19,7 @@ export const api = {
   // Clients
   getClients: (q = '') => request<any[]>(`/clients${q ? `?q=${encodeURIComponent(q)}` : ''}`),
   createClient: (body: any) => request<any>('/clients', { method: 'POST', body: JSON.stringify(body) }),
+  deleteClient: (id: number) => request<any>(`/clients/${id}`, { method: 'DELETE' }),
   getClientDetails: (id: number) => request<any>(`/clients/${id}/details`),
 
   // Settings & PIN Auth
@@ -47,6 +48,7 @@ export const api = {
   getPackages: () => request<any[]>('/packages'),
   redeemSession: (id: number, body: any) =>
     request<any>(`/packages/${id}/redeem`, { method: 'POST', body: JSON.stringify(body) }),
+  deletePackage: (id: number) => request<any>(`/packages/${id}`, { method: 'DELETE' }),
 
   // Staff
   getStaff: () => request<any[]>('/staff'),
@@ -71,6 +73,7 @@ export const api = {
   closeShift: (id: number, body: any) =>
     request<any>(`/shifts/${id}/close`, { method: 'POST', body: JSON.stringify(body) }),
   createExpense: (body: any) => request<any>('/expenses', { method: 'POST', body: JSON.stringify(body) }),
+  deleteExpense: (id: number) => request<any>(`/expenses/${id}`, { method: 'DELETE' }),
 
   // Appointments & Online Booking
   getPublicBookingInfo: (date: string) =>
@@ -83,4 +86,5 @@ export const api = {
     request<any>('/appointments', { method: 'POST', body: JSON.stringify(body) }),
   updateAppointmentStatus: (id: number, status: string) =>
     request<any>(`/appointments/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+  deleteAppointment: (id: number) => request<any>(`/appointments/${id}`, { method: 'DELETE' }),
 };

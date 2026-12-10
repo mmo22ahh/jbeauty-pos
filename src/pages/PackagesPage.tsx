@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Layers, PlusCircle } from 'lucide-react';
+import { CheckCircle2, Layers, PlusCircle, Trash2 } from 'lucide-react';
 import { ClientPackage, Lang, StaffMember } from '../types';
 import { formatMoney, translations } from '../i18n';
 import { api } from '../api';
@@ -25,6 +25,13 @@ export function PackagesPage({ lang, staff, onRefreshBootstrap }: PackagesPagePr
   useEffect(() => {
     load();
   }, []);
+
+  const handleDeletePkg = async (id: number) => {
+    if (!window.confirm(lang === 'ar' ? 'هل تريد حذف هذه الباقة؟' : 'Delete this package?')) return;
+    await api.deletePackage(id);
+    await load();
+    await onRefreshBootstrap();
+  };
 
   const handleRedeem = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,9 +71,14 @@ export function PackagesPage({ lang, staff, onRefreshBootstrap }: PackagesPagePr
                     {pkg.client_name} • <span className="tabular">{pkg.client_phone}</span>
                   </div>
                 </div>
-                <span className={`badge ${pkg.status === 'active' ? 'badge-paid' : 'badge-partial'}`}>
-                  {pkg.status === 'active' ? t.active : t.completed}
-                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span className={`badge ${pkg.status === 'active' ? 'badge-paid' : 'badge-partial'}`}>
+                    {pkg.status === 'active' ? t.active : t.completed}
+                  </span>
+                  <button className="btn btn-danger btn-sm" title={t.delete} onClick={() => handleDeletePkg(pkg.id)}>
+                    <Trash2 size={13} />
+                  </button>
+                </div>
               </div>
 
               <div>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Minus, PackagePlus } from 'lucide-react';
+import { Plus, Minus, PackagePlus, Trash2 } from 'lucide-react';
 import { InventoryItem, Lang } from '../types';
 import { translations } from '../i18n';
 import { api } from '../api';
@@ -33,6 +33,13 @@ export function InventoryPage({ lang, onRefreshBootstrap }: InventoryPageProps) 
 
   const adjust = async (id: number, delta: number) => {
     await api.adjustInventory(id, delta);
+    await load();
+    await onRefreshBootstrap();
+  };
+
+  const handleDeleteInv = async (id: number) => {
+    if (!window.confirm(lang === 'ar' ? 'هل تريد حذف هذا الصنف من المخزون؟' : 'Delete this inventory item?')) return;
+    await api.deleteInventoryItem(id);
     await load();
     await onRefreshBootstrap();
   };
@@ -123,6 +130,9 @@ export function InventoryPage({ lang, onRefreshBootstrap }: InventoryPageProps) 
                         </button>
                         <button className="btn btn-emerald btn-sm" onClick={() => adjust(item.id, 5)}>
                           <Plus size={14} /> 5
+                        </button>
+                        <button className="btn btn-danger btn-sm" title={t.delete} onClick={() => handleDeleteInv(item.id)}>
+                          <Trash2 size={14} />
                         </button>
                       </div>
                     </td>

@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   ShoppingBag,
   XCircle,
+  Trash2,
   Globe,
   Building2,
 } from 'lucide-react';
@@ -73,6 +74,13 @@ export function AppointmentsPage({
 
   const updateStatus = async (id: number, status: string) => {
     await api.updateAppointmentStatus(id, status);
+    await load(filter);
+    await onRefreshBootstrap();
+  };
+
+  const handleDeleteBooking = async (id: number) => {
+    if (!window.confirm(lang === 'ar' ? 'هل تريد حذف هذا الحجز؟' : 'Delete this booking?')) return;
+    await api.deleteAppointment(id);
     await load(filter);
     await onRefreshBootstrap();
   };
@@ -290,12 +298,20 @@ export function AppointmentsPage({
                           </button>
                           <button
                             className="btn btn-danger btn-sm"
+                            title={t.cancelBooking}
                             onClick={() => updateStatus(appt.id, 'cancelled')}
                           >
                             <XCircle size={14} />
                           </button>
                         </>
                       )}
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        title={t.delete}
+                        onClick={() => handleDeleteBooking(appt.id)}
+                      >
+                        <Trash2 size={14} />
+                      </button>
                     </div>
                   </td>
                 </tr>

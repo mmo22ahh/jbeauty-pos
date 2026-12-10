@@ -236,6 +236,12 @@ router.put('/clients/:id', (req, res) => {
   res.json(client);
 });
 
+router.delete('/clients/:id', (req, res) => {
+  const id = Number(req.params.id);
+  db.prepare('DELETE FROM clients WHERE id = ?').run(id);
+  res.json({ ok: true });
+});
+
 router.get('/clients/:id/details', (req, res) => {
   const id = Number(req.params.id);
   const client = db.prepare('SELECT * FROM clients WHERE id = ?').get(id);
@@ -691,6 +697,11 @@ router.post('/packages/:id/redeem', (req, res) => {
   }
 });
 
+router.delete('/packages/:id', (req, res) => {
+  db.prepare('DELETE FROM client_packages WHERE id = ?').run(Number(req.params.id));
+  res.json({ ok: true });
+});
+
 // --- STAFF & COMMISSIONS ---
 router.get('/staff', (_req, res) => {
   const rows = db
@@ -921,6 +932,11 @@ router.post('/expenses', (req, res) => {
   res.status(201).json(db.prepare('SELECT * FROM expenses WHERE id = ?').get(Number(info.lastInsertRowid)));
 });
 
+router.delete('/expenses/:id', (req, res) => {
+  db.prepare('DELETE FROM expenses WHERE id = ?').run(Number(req.params.id));
+  res.json({ ok: true });
+});
+
 // --- PUBLIC ONLINE BOOKING & CLINIC APPOINTMENTS ---
 function generateBookingCode() {
   const row = db.prepare('SELECT COUNT(*) as c FROM appointments').get();
@@ -1136,4 +1152,9 @@ router.patch('/appointments/:id/status', (req, res) => {
     )
     .get(id);
   res.json(updated);
+});
+
+router.delete('/appointments/:id', (req, res) => {
+  db.prepare('DELETE FROM appointments WHERE id = ?').run(Number(req.params.id));
+  res.json({ ok: true });
 });
