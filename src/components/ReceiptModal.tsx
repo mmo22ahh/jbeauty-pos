@@ -1,7 +1,9 @@
-import { Printer, MessageCircle, X, RotateCcw } from 'lucide-react';
+import { useState } from 'react';
+import { Printer, MessageCircle, Download, X, RotateCcw } from 'lucide-react';
 import { ClinicSettings, Invoice, Lang, UserRole } from '../types';
 import { formatMoney, translations } from '../i18n';
 import { api } from '../api';
+import { renderReceiptToPngBlob } from '../utils/receiptImage';
 
 interface ReceiptModalProps {
   invoice: Invoice | null;
@@ -13,6 +15,9 @@ interface ReceiptModalProps {
 }
 
 export function ReceiptModal({ invoice, lang, settings, role, onUpdated, onClose }: ReceiptModalProps) {
+  const [shareHint, setShareHint] = useState('');
+  const [busy, setBusy] = useState(false);
+
   if (!invoice) return null;
   const t = translations[lang];
   const clinicName = settings?.clinic_name || t.brandName;
@@ -33,20 +38,72 @@ export function ReceiptModal({ invoice, lang, settings, role, onUpdated, onClose
       ? t.statusPartial
       : t.statusUnpaid;
 
-  const handleWhatsApp = () => {
-    const itemsList = (invoice.items || [])
-      .map((i) => `• ${lang === 'ar' ? i.name_ar : i.name_en} (x${i.qty}) - ${formatMoney(i.line_total, lang)}`)
-      .join('\n');
+  const downloadBlob = (blob: Blob) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${clinicName}-${invoice.invoice_no}.png`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
 
-    const msg =
-      lang === 'ar'
-        ? `${t.brandName}\nفاتورة رقم: ${invoice.invoice_no}\nالعميل: ${invoice.client_name || t.walkInClient}\n\n${itemsList}\n\nالإجمالي: ${formatMoney(invoice.total, lang)}\nالمدفوع: ${formatMoney(invoice.paid_amount, lang)}\nالمتبقي: ${formatMoney(invoice.remaining_amount, lang)}\n\n${t.thankYou}`
-        : `${t.brandName}\nInvoice: ${invoice.invoice_no}\nClient: ${invoice.client_name || t.walkInClient}\n\n${itemsList}\n\nTotal: ${formatMoney(invoice.total, lang)}\nPaid: ${formatMoney(invoice.paid_amount, lang)}\nRemaining: ${formatMoney(invoice.remaining_amount, lang)}\n\n${t.thankYou}`;
+  const handleDownloadImage = async () => {
+    setBusy(true);
+    try {
+      const blob = await renderReceiptToPngBlob(invoice, lang, settings);
+      downloadBlob(blob);
+    } finally {
+      setBusy(false);
+    }
+  };
 
-    const phone = (invoice.client_phone || '').replace(/[^0-9]/g, '');
-    const intlPhone = phone.startsWith('0') ? `2${phone}` : phone;
-    const url = `https://wa.me/${intlPhone}?text=${encodeURIComponent(msg)}`;
-    window.open(url, '_blank', 'noopener,noreferrer');
+  const handleWhatsApp = async () => {
+    setBusy(true);
+    setShareHint('');
+    try {
+      const blob = await renderReceiptToPngBlob(invoice, lang, settings);
+      const file = new File([blob], `${clinicName}-${invoice.invoice_no}.png`, { type: 'image/png' });
+
+      // 1. Mobile / Tablet native share sheet (sends actual PNG directly to WhatsApp!)
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: `${clinicName} — ${invoice.invoice_no}`,
+        });
+        return;
+      }
+
+      // 2. Desktop: Copy PNG image to clipboard + open client's WhatsApp chat so Cmd+V / Ctrl+V pastes the image!
+      let copiedImage = false;
+      if (navigator.clipboard && 'ClipboardItem' in window) {
+        try {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+          copiedImage = true;
+        } catch {
+          copiedImage = false;
+        }
+      }
+
+      if (!copiedImage) {
+        downloadBlob(blob);
+      }
+
+      const phone = (invoice.client_phone || '').replace(/[^0-9]/g, '');
+      const intlPhone = phone.startsWith('0') ? `2${phone}` : phone;
+      window.open(`https://wa.me/${intlPhone}`, '_blank', 'noopener,noreferrer');
+
+      setShareHint(
+        copiedImage
+          ? lang === 'ar'
+            ? 'تم نسخ صورة الفاتورة! اضغط Cmd+V أو Ctrl+V جوه شات واتساب لإرسالها فوراً.'
+            : 'Receipt image copied! Press Cmd+V / Ctrl+V inside WhatsApp chat to send it.'
+          : lang === 'ar'
+          ? 'تم تحميل صورة الفاتورة — اسحبها أو أرفقها جوه شات واتساب.'
+          : 'Receipt image downloaded — attach it inside the WhatsApp chat.'
+      );
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -165,14 +222,34 @@ export function ReceiptModal({ invoice, lang, settings, role, onUpdated, onClose
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: 10, marginTop: 16, flexWrap: 'wrap' }}>
-          <button className="btn btn-primary" style={{ flex: 1 }} onClick={() => window.print()}>
+        {shareHint && (
+          <div
+            style={{
+              marginTop: 12,
+              padding: '9px 12px',
+              borderRadius: 8,
+              background: 'var(--emerald-soft)',
+              color: 'var(--emerald)',
+              fontSize: '0.82rem',
+              fontWeight: 700,
+            }}
+          >
+            {shareHint}
+          </div>
+        )}
+
+        <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
+          <button className="btn btn-emerald" style={{ flex: 1 }} disabled={busy} onClick={handleWhatsApp}>
+            <MessageCircle size={16} />
+            {lang === 'ar' ? 'إرسال صورة واتساب' : 'Send Image to WhatsApp'}
+          </button>
+          <button className="btn btn-secondary" disabled={busy} onClick={handleDownloadImage}>
+            <Download size={16} />
+            PNG
+          </button>
+          <button className="btn btn-primary" onClick={() => window.print()}>
             <Printer size={16} />
             {t.printReceipt}
-          </button>
-          <button className="btn btn-emerald" style={{ flex: 1 }} onClick={handleWhatsApp}>
-            <MessageCircle size={16} />
-            {t.whatsappShare}
           </button>
           {role === 'admin' && !invoice.is_refunded && (
             <button className="btn btn-danger" style={{ width: '100%' }} onClick={handleRefund}>
