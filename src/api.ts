@@ -78,6 +78,10 @@ export const api = {
     request<any>(`/shifts/${id}/close`, { method: 'POST', body: JSON.stringify(body) }),
   createExpense: (body: any) => request<any>('/expenses', { method: 'POST', body: JSON.stringify(body) }),
   deleteExpense: (id: number) => request<any>(`/expenses/${id}`, { method: 'DELETE' }),
+  createTreasuryMovement: (body: any) =>
+    request<any>('/treasury', { method: 'POST', body: JSON.stringify(body) }),
+  deleteTreasuryMovement: (id: number) =>
+    request<any>(`/treasury/${id}`, { method: 'DELETE' }),
 
   // Appointments & Online Booking
   getPublicBookingInfo: (date: string) =>

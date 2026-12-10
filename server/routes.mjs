@@ -925,16 +925,32 @@ router.get('/shifts', (_req, res) => {
       .prepare('SELECT * FROM expenses WHERE shift_id = ? ORDER BY id DESC')
       .all(activeShift.id);
 
+    const movements = db
+      .prepare('SELECT * FROM treasury_movements WHERE shift_id = ? ORDER BY id DESC')
+      .all(activeShift.id);
+
     const cashIn = payRows.find((r) => r.method === 'cash')?.total || 0;
+    const visaIn = payRows.find((r) => r.method === 'visa')?.total || 0;
+    const instapayIn = payRows.find((r) => r.method === 'instapay')?.total || 0;
+    const walletIn = payRows.find((r) => r.method === 'wallet')?.total || 0;
     const totalCollected = payRows.reduce((s, r) => s + r.total, 0);
     const totalExpenses = expenses.reduce((s, e) => s + e.amount, 0);
-    const expectedCash = Number(activeShift.opening_cash) + cashIn - totalExpenses;
+    const totalDeposits = movements.filter((m) => m.type === 'in').reduce((s, m) => s + m.amount, 0);
+    const totalWithdrawals = movements.filter((m) => m.type === 'out').reduce((s, m) => s + m.amount, 0);
+    const expectedCash =
+      Number(activeShift.opening_cash) + cashIn + totalDeposits - totalExpenses - totalWithdrawals;
 
     summary = {
       shift: activeShift,
       paymentBreakdown: payRows,
       expenses,
+      movements,
       cashIn,
+      visaIn,
+      instapayIn,
+      walletIn,
+      totalDeposits,
+      totalWithdrawals,
       totalCollected,
       totalExpenses,
       expectedCash,
@@ -966,7 +982,11 @@ router.post('/shifts/:id/close', (req, res) => {
       .get(id).total || 0;
   const totalExpenses =
     db.prepare('SELECT COALESCE(SUM(amount), 0) as total FROM expenses WHERE shift_id = ?').get(id).total || 0;
-  const expectedCash = Number(shift.opening_cash) + cashIn - totalExpenses;
+  const totalDeposits =
+    db.prepare("SELECT COALESCE(SUM(amount), 0) as total FROM treasury_movements WHERE shift_id = ? AND type = 'in'").get(id).total || 0;
+  const totalWithdrawals =
+    db.prepare("SELECT COALESCE(SUM(amount), 0) as total FROM treasury_movements WHERE shift_id = ? AND type = 'out'").get(id).total || 0;
+  const expectedCash = Number(shift.opening_cash) + cashIn + totalDeposits - totalExpenses - totalWithdrawals;
 
   db.prepare(
     `UPDATE shifts
@@ -989,6 +1009,23 @@ router.post('/expenses', (req, res) => {
 
 router.delete('/expenses/:id', (req, res) => {
   db.prepare('DELETE FROM expenses WHERE id = ?').run(Number(req.params.id));
+  res.json({ ok: true });
+});
+
+router.post('/treasury', (req, res) => {
+  const { type, reason, amount } = req.body;
+  if (!['in', 'out'].includes(type) || !reason || !Number(amount)) {
+    return res.status(400).json({ error: 'Valid type, reason, and amount required' });
+  }
+  const shift = getActiveShift();
+  const info = db
+    .prepare('INSERT INTO treasury_movements (shift_id, type, reason, amount) VALUES (?, ?, ?, ?)')
+    .run(shift ? shift.id : null, type, String(reason).trim(), Math.abs(Number(amount)));
+  res.status(201).json(db.prepare('SELECT * FROM treasury_movements WHERE id = ?').get(Number(info.lastInsertRowid)));
+});
+
+router.delete('/treasury/:id', (req, res) => {
+  db.prepare('DELETE FROM treasury_movements WHERE id = ?').run(Number(req.params.id));
   res.json({ ok: true });
 });
 
