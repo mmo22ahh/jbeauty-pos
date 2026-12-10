@@ -73,7 +73,7 @@ export function ReceiptModal({ invoice, lang, settings, role, onUpdated, onClose
         return;
       }
 
-      // 2. Desktop: Copy PNG image to clipboard + open client's WhatsApp chat so Cmd+V / Ctrl+V pastes the image!
+      // 2. Desktop: Copy PNG image to clipboard (no file download!) + open client's WhatsApp chat ready to paste/send
       let copiedImage = false;
       if (navigator.clipboard && 'ClipboardItem' in window) {
         try {
@@ -84,10 +84,6 @@ export function ReceiptModal({ invoice, lang, settings, role, onUpdated, onClose
         }
       }
 
-      if (!copiedImage) {
-        downloadBlob(blob);
-      }
-
       const phone = (invoice.client_phone || '').replace(/[^0-9]/g, '');
       const intlPhone = phone.startsWith('0') ? `2${phone}` : phone;
       window.open(`https://wa.me/${intlPhone}`, '_blank', 'noopener,noreferrer');
@@ -95,11 +91,11 @@ export function ReceiptModal({ invoice, lang, settings, role, onUpdated, onClose
       setShareHint(
         copiedImage
           ? lang === 'ar'
-            ? 'تم نسخ صورة الفاتورة! اضغط Cmd+V أو Ctrl+V جوه شات واتساب لإرسالها فوراً.'
-            : 'Receipt image copied! Press Cmd+V / Ctrl+V inside WhatsApp chat to send it.'
+            ? 'صورة الفاتورة اتنسخت تلقائياً! جوه شات واتساب اضغط Cmd+V (أو Ctrl+V) وهتتبعت صورة على طول.'
+            : 'Receipt image copied! Press Cmd+V (or Ctrl+V) inside WhatsApp chat to send it.'
           : lang === 'ar'
-          ? 'تم تحميل صورة الفاتورة — اسحبها أو أرفقها جوه شات واتساب.'
-          : 'Receipt image downloaded — attach it inside the WhatsApp chat.'
+          ? 'اضغط PNG لو حابب تحفظها، أو افتح من الموبايل للإرسال المباشر كصورة.'
+          : 'Click PNG to save, or use mobile/tablet for direct WhatsApp image sharing.'
       );
     } finally {
       setBusy(false);

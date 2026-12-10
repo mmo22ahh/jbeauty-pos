@@ -375,8 +375,27 @@ router.get('/invoices/:id', (req, res) => {
   res.json(inv);
 });
 
+router.get('/public/receipt/:invoiceNo', (req, res) => {
+  const row = db
+    .prepare('SELECT id FROM invoices WHERE invoice_no = ?')
+    .get(String(req.params.invoiceNo));
+  if (!row) return res.status(404).json({ error: 'Receipt not found' });
+  const inv = getFullInvoice(row.id);
+  const settings = db.prepare('SELECT clinic_name, phone, address_ar, address_en, receipt_footer_ar, receipt_footer_en FROM clinic_settings WHERE id = 1').get();
+  res.json({ invoice: inv, settings });
+});
+
 router.post('/invoices', (req, res) => {
-  const { client_id = null, items = [], discount = 0, payments = [], notes = '', appointment_id = null } = req.body;
+  const {
+    client_id = null,
+    client_name = '',
+    client_phone = '',
+    items = [],
+    discount = 0,
+    payments = [],
+    notes = '',
+    appointment_id = null,
+  } = req.body;
   if (!Array.isArray(items) || items.length === 0) {
     return res.status(400).json({ error: 'Invoice must have at least one item' });
   }
@@ -386,6 +405,24 @@ router.post('/invoices', (req, res) => {
 
   try {
     db.exec('BEGIN');
+
+    // Auto-match or auto-create client when phone or name is typed directly in POS
+    let resolvedClientId = client_id ? Number(client_id) : null;
+    const cleanPhone = String(client_phone || '').trim();
+    const cleanName = String(client_name || '').trim();
+    if (!resolvedClientId && (cleanPhone || cleanName)) {
+      let existing = cleanPhone
+        ? db.prepare('SELECT id FROM clients WHERE phone = ?').get(cleanPhone)
+        : null;
+      if (existing) {
+        resolvedClientId = existing.id;
+      } else {
+        const cInfo = db
+          .prepare('INSERT INTO clients (name, phone, notes, allergies) VALUES (?, ?, ?, ?)')
+          .run(cleanName || cleanPhone, cleanPhone || '-', '', '');
+        resolvedClientId = Number(cInfo.lastInsertRowid);
+      }
+    }
 
     let subtotal = 0;
     const preparedItems = items.map((item) => {
@@ -458,7 +495,7 @@ router.post('/invoices', (req, res) => {
       )
       .run(
         invoiceNo,
-        client_id ? Number(client_id) : null,
+        resolvedClientId,
         shiftId,
         subtotal,
         discountNum,
@@ -506,10 +543,10 @@ router.post('/invoices', (req, res) => {
       }
 
       // Create client package(s) if package item & client selected
-      if (it.item_type === 'package' && client_id) {
+      if (it.item_type === 'package' && resolvedClientId) {
         for (let i = 0; i < it.qty; i++) {
           insertPkg.run(
-            Number(client_id),
+            resolvedClientId,
             invoiceId,
             it.catalog_id,
             it.name_ar,

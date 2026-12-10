@@ -47,6 +47,8 @@ export function PosPage({
   const [filterType, setFilterType] = useState<'all' | 'service' | 'package' | 'product'>('all');
   const [search, setSearch] = useState('');
   const [selectedClientId, setSelectedClientId] = useState<string>('');
+  const [quickClientName, setQuickClientName] = useState<string>('');
+  const [quickClientPhone, setQuickClientPhone] = useState<string>('');
   const [cart, setCart] = useState<CartLine[]>([]);
   const [discount, setDiscount] = useState<string>('0');
   const [discountMode, setDiscountMode] = useState<'egp' | 'pct'>('egp');
@@ -168,7 +170,7 @@ export function PosPage({
   const handleCheckout = async () => {
     if (cart.length === 0) return;
     const hasPackage = cart.some((l) => l.catalog.type === 'package');
-    if (hasPackage && !selectedClientId) {
+    if (hasPackage && !selectedClientId && !quickClientPhone.trim() && !quickClientName.trim()) {
       setError(t.packageNeedsClient);
       return;
     }
@@ -186,6 +188,8 @@ export function PosPage({
 
       const invoice = await api.createInvoice({
         client_id: selectedClientId ? Number(selectedClientId) : null,
+        client_name: selectedClientId ? '' : quickClientName,
+        client_phone: selectedClientId ? '' : quickClientPhone,
         discount: discountNum,
         notes,
         appointment_id: linkedAppt ? linkedAppt.id : null,
@@ -201,6 +205,9 @@ export function PosPage({
       setCart([]);
       setDiscount('0');
       setPaidInput('');
+      setQuickClientName('');
+      setQuickClientPhone('');
+      setSelectedClientId('');
       setSplitMode(false);
       setSplitLines([
         { method: 'cash', amount: '' },
@@ -357,13 +364,30 @@ export function PosPage({
                 setError('');
               }}
             >
-              <option value="">{t.walkInClient}</option>
+              <option value="">{lang === 'ar' ? 'عميل جديد / اكتب بياناته تحت' : 'New client / type below'}</option>
               {clients.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name} — {c.phone}
                 </option>
               ))}
             </select>
+
+            {!selectedClientId && (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 }}>
+                <input
+                  className="input"
+                  placeholder={lang === 'ar' ? 'اسم العميل' : 'Client name'}
+                  value={quickClientName}
+                  onChange={(e) => setQuickClientName(e.target.value)}
+                />
+                <input
+                  className="input tabular"
+                  placeholder={lang === 'ar' ? 'رقم الموبايل (يُحفظ تلقائياً)' : 'Phone (auto-saved)'}
+                  value={quickClientPhone}
+                  onChange={(e) => setQuickClientPhone(e.target.value)}
+                />
+              </div>
+            )}
           </div>
 
           {cart.length === 0 ? (
