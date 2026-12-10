@@ -1,16 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-  Search,
-  Trash2,
-  UserPlus,
-  Banknote,
-  CreditCard,
-  Smartphone,
-  Wallet,
-  Receipt,
-  PauseCircle,
-  PlayCircle,
-} from 'lucide-react';
+import { Search } from 'lucide-react';
 import { Appointment, CatalogItem, Client, ClinicSettings, Invoice, Lang, PaymentMethod, StaffMember } from '../types';
 import { formatMoney, translations } from '../i18n';
 import { api } from '../api';
@@ -423,7 +412,6 @@ export function PosPage({
                   className="btn btn-secondary btn-sm"
                   onClick={() => resumeHeldInvoice(h)}
                 >
-                  <PlayCircle size={13} color="var(--brand)" />
                   <span>{h.label}</span>
                 </button>
               ))}
@@ -471,19 +459,14 @@ export function PosPage({
       <div className="pos-register-pane">
         <div className="pos-register-head">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-            <h3 style={{ fontSize: '0.98rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: 7 }}>
-              <Receipt size={16} color="var(--accent)" />
-              {t.cartTitle}
-            </h3>
+            <h3 style={{ fontSize: '0.96rem', fontWeight: 800 }}>{t.cartTitle}</h3>
             <div style={{ display: 'flex', gap: 6 }}>
               {cart.length > 0 && (
                 <button type="button" className="btn btn-secondary btn-sm" onClick={holdCurrentInvoice}>
-                  <PauseCircle size={13} />
                   {lang === 'ar' ? 'تعليق' : 'Hold'}
                 </button>
               )}
               <button className="btn btn-secondary btn-sm" onClick={() => setShowNewClient(true)}>
-                <UserPlus size={13} />
                 {t.addQuickClient}
               </button>
             </div>
@@ -631,10 +614,11 @@ export function PosPage({
                   </div>
                   <button
                     className="qty-btn"
-                    style={{ color: 'var(--rose)' }}
+                    style={{ color: 'var(--text-muted)', fontSize: '1rem' }}
                     onClick={() => updateQty(line.key, -line.qty)}
+                    title={t.delete}
                   >
-                    <Trash2 size={13} />
+                    ×
                   </button>
                 </div>
 
@@ -684,56 +668,43 @@ export function PosPage({
           )}
         </div>
 
-        {/* Pinned Checkout Footer */}
+        {/* Clean Pinned Checkout Footer */}
         <div className="pos-register-foot">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600 }}>{t.discount}</span>
-            <div style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
-              <button
-                type="button"
-                className={`btn btn-sm ${discountMode === 'egp' ? 'btn-primary' : 'btn-secondary'}`}
-                onClick={() => setDiscountMode('egp')}
-              >
-                {t.currency}
-              </button>
-              <button
-                type="button"
-                className={`btn btn-sm ${discountMode === 'pct' ? 'btn-primary' : 'btn-secondary'}`}
-                onClick={() => setDiscountMode('pct')}
-              >
-                %
-              </button>
+            <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+              {lang === 'ar' ? 'الخصم' : 'Discount'}
+            </span>
+            <div style={{ display: 'flex', alignItems: 'center', border: '1px solid var(--border-strong)', borderRadius: 6, background: '#fff', overflow: 'hidden' }}>
               <input
                 type="number"
                 min={0}
-                className="input tabular"
-                style={{ width: 84, textAlign: 'end', padding: '5px 8px' }}
+                className="tabular"
+                style={{ width: 72, border: 'none', outline: 'none', padding: '5px 8px', textAlign: 'end', fontFamily: 'inherit', fontSize: '0.84rem', fontWeight: 600 }}
                 value={discount}
                 onChange={(e) => setDiscount(e.target.value)}
               />
+              <button
+                type="button"
+                onClick={() => setDiscountMode((m) => (m === 'egp' ? 'pct' : 'egp'))}
+                style={{ border: 'none', borderInlineStart: '1px solid var(--border)', background: 'var(--surface-soft)', padding: '5px 9px', fontSize: '0.76rem', fontWeight: 700, color: 'var(--accent)', cursor: 'pointer', fontFamily: 'inherit' }}
+              >
+                {discountMode === 'egp' ? t.currency : '%'}
+              </button>
             </div>
           </div>
 
           {taxAmount > 0 && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
               <span>{t.tax} ({taxRate}%)</span>
               <span className="tabular">+ {formatMoney(taxAmount, lang)}</span>
             </div>
           )}
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 6, borderTop: '1.5px solid #4A182B' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', padding: '8px 0 4px', borderTop: '1px solid var(--border-strong)' }}>
             <span style={{ fontWeight: 800, fontSize: '0.94rem' }}>{t.total}</span>
-            <span className="tabular" style={{ fontWeight: 800, fontSize: '1.2rem', color: '#4A182B' }}>
+            <span className="tabular" style={{ fontWeight: 800, fontSize: '1.3rem', color: '#4A182B' }}>
               {formatMoney(total, lang)}
             </span>
-          </div>
-
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-muted)' }}>{t.paymentMethod}</span>
-            <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-              <input type="checkbox" checked={splitMode} onChange={(e) => setSplitMode(e.target.checked)} />
-              {t.splitPayment}
-            </label>
           </div>
 
           {!splitMode ? (
@@ -741,56 +712,49 @@ export function PosPage({
               <div className="pay-methods">
                 {(
                   [
-                    ['cash', t.cash, Banknote],
-                    ['visa', t.visa, CreditCard],
-                    ['instapay', t.instapay, Smartphone],
-                    ['wallet', t.wallet, Wallet],
+                    ['cash', lang === 'ar' ? 'كاش' : 'Cash'],
+                    ['visa', lang === 'ar' ? 'فيزا' : 'Visa'],
+                    ['instapay', lang === 'ar' ? 'إنستا باي' : 'InstaPay'],
+                    ['wallet', lang === 'ar' ? 'محفظة' : 'Wallet'],
                   ] as const
-                ).map(([method, label, Icon]) => (
+                ).map(([method, label]) => (
                   <button
                     key={method}
                     type="button"
                     className={`pay-btn ${paymentMethod === method ? 'active' : ''}`}
                     onClick={() => setPaymentMethod(method)}
                   >
-                    <Icon size={14} />
-                    <span>{label}</span>
+                    {label}
                   </button>
                 ))}
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 6, alignItems: 'center' }}>
-                <input
-                  type="number"
-                  min={0}
-                  className="input tabular"
-                  placeholder={paymentMethod === 'cash' ? (lang === 'ar' ? `المستلم (${total})` : `Received (${total})`) : String(total)}
-                  value={paidInput}
-                  onChange={(e) => setPaidInput(e.target.value)}
-                />
-                <button type="button" className="btn btn-secondary btn-sm" style={{ height: 35 }} onClick={() => setPaidInput(String(total))}>
-                  {t.payFull}
-                </button>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                  {lang === 'ar' ? 'المدفوع' : 'Paid'}
+                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <input
+                    type="number"
+                    min={0}
+                    className="input tabular"
+                    style={{ width: 115, padding: '6px 9px', textAlign: 'end', fontWeight: 700 }}
+                    placeholder={String(total)}
+                    value={paidInput}
+                    onChange={(e) => setPaidInput(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setSplitMode(true)}
+                    style={{ background: 'none', border: 'none', color: 'var(--accent)', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap' }}
+                  >
+                    {lang === 'ar' ? 'تقسيم الدفع' : 'Split'}
+                  </button>
+                </div>
               </div>
 
-              {paymentMethod === 'cash' && total > 0 && (
-                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                  {[100, 200, 500, 1000, 2000].map((amt) => (
-                    <button
-                      key={amt}
-                      type="button"
-                      className="btn btn-secondary btn-sm tabular"
-                      style={{ padding: '3px 7px', fontSize: '0.72rem' }}
-                      onClick={() => setPaidInput(String((Number(paidInput) || 0) + amt))}
-                    >
-                      +{amt}
-                    </button>
-                  ))}
-                </div>
-              )}
-
               {changeDue > 0 && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.84rem', fontWeight: 800, color: 'var(--emerald)', background: 'var(--emerald-soft)', padding: '6px 10px', borderRadius: 6 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', fontWeight: 700, color: 'var(--emerald)' }}>
                   <span>{lang === 'ar' ? 'الباقي للعميل' : 'Change Due'}</span>
                   <span className="tabular">{formatMoney(changeDue, lang)}</span>
                 </div>
@@ -798,6 +762,16 @@ export function PosPage({
             </>
           ) : (
             <div style={{ display: 'grid', gap: 6 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)' }}>{t.splitPayment}</span>
+                <button
+                  type="button"
+                  onClick={() => setSplitMode(false)}
+                  style={{ background: 'none', border: 'none', color: 'var(--accent)', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}
+                >
+                  {lang === 'ar' ? 'رجوع' : 'Single'}
+                </button>
+              </div>
               {splitLines.map((sl, idx) => (
                 <div key={idx} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
                   <select
@@ -809,10 +783,10 @@ export function PosPage({
                       )
                     }
                   >
-                    <option value="cash">{t.cash}</option>
-                    <option value="visa">{t.visa}</option>
-                    <option value="instapay">{t.instapay}</option>
-                    <option value="wallet">{t.wallet}</option>
+                    <option value="cash">{lang === 'ar' ? 'كاش' : 'Cash'}</option>
+                    <option value="visa">{lang === 'ar' ? 'فيزا' : 'Visa'}</option>
+                    <option value="instapay">{lang === 'ar' ? 'إنستا باي' : 'InstaPay'}</option>
+                    <option value="wallet">{lang === 'ar' ? 'محفظة' : 'Wallet'}</option>
                   </select>
                   <input
                     type="number"
@@ -839,7 +813,7 @@ export function PosPage({
           )}
 
           {remaining > 0 && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', fontWeight: 700, color: 'var(--rose)', background: 'var(--rose-soft)', padding: '6px 10px', borderRadius: 6 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', fontWeight: 700, color: 'var(--rose)' }}>
               <span>{t.remaining}</span>
               <span className="tabular">{formatMoney(remaining, lang)}</span>
             </div>
@@ -849,11 +823,11 @@ export function PosPage({
 
           <button
             className="btn btn-primary"
-            style={{ width: '100%', padding: '11px', fontSize: '0.92rem' }}
+            style={{ width: '100%', padding: '12px', fontSize: '0.94rem', marginTop: 2 }}
             disabled={cart.length === 0 || submitting}
             onClick={handleCheckout}
           >
-            {submitting ? t.processing : t.checkoutBtn}
+            {submitting ? t.processing : lang === 'ar' ? 'إصدار الفاتورة' : 'Issue Invoice'}
           </button>
         </div>
       </div>

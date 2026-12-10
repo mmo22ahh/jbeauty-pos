@@ -590,30 +590,36 @@ html[dir='rtl'] .nav-item.active {
 .pay-methods {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 5px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 3px;
+  gap: 3px;
 }
 
 .pay-btn {
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
   padding: 7px 4px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--text);
+  border-radius: 5px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
   font-family: inherit;
-  font-size: 0.74rem;
+  font-size: 0.78rem;
   font-weight: 700;
   cursor: pointer;
+  white-space: nowrap;
+}
+
+.pay-btn:hover {
+  color: var(--text);
 }
 
 .pay-btn.active {
-  border-color: var(--accent);
-  background: var(--peony);
-  color: var(--accent);
+  background: var(--accent);
+  color: #ffffff;
 }
 
 /* Tables */
