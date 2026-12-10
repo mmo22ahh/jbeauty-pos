@@ -116,7 +116,6 @@ export function ClientsPage({ lang, onRefreshBootstrap, onViewInvoice }: Clients
       <div className="page-header">
         <div>
           <h2>{t.clientsTitle}</h2>
-          <p>{t.brandSub}</p>
         </div>
         <button className="btn btn-primary" onClick={openAddModal}>
           <UserPlus size={16} />

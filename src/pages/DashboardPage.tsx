@@ -26,7 +26,7 @@ export function DashboardPage({ lang, onViewInvoice }: DashboardPageProps) {
   }, []);
 
   if (!data) {
-    return <div className="card">Loading...</div>;
+    return <div className="card">{lang === 'ar' ? 'جاري التحميل...' : 'Loading...'}</div>;
   }
 
   const { kpis, paymentBreakdown, topServices, lowStock, recentInvoices } = data;
@@ -48,8 +48,7 @@ export function DashboardPage({ lang, onViewInvoice }: DashboardPageProps) {
     <div>
       <div className="page-header">
         <div>
-          <h2>{t.nav.dashboard}</h2>
-          <p>{t.brandSub}</p>
+          <h2>{lang === 'ar' ? 'ملخص العيادة' : t.nav.dashboard}</h2>
         </div>
       </div>
 

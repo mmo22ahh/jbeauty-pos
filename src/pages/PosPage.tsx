@@ -363,105 +363,96 @@ export function PosPage({
   };
 
   return (
-    <div>
-      <div className="page-header">
-        <div>
-          <h2>{t.nav.pos}</h2>
-          <p>{t.brandSub}</p>
+    <div className="pos-shell">
+      {/* Left: Catalog Pane */}
+      <div className="pos-catalog-pane">
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ position: 'relative', flex: 1, minWidth: 220 }}>
+            <Search
+              size={16}
+              style={{
+                position: 'absolute',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                insetInlineStart: 11,
+                color: 'var(--text-muted)',
+              }}
+            />
+            <input
+              className="input"
+              style={{ paddingInlineStart: 36 }}
+              placeholder={t.searchCatalog}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowCustomItem(true)}>
+            {lang === 'ar' ? '+ بند مخصص' : '+ Custom Item'}
+          </button>
         </div>
-        {heldInvoices.length > 0 && (
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-            <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-muted)' }}>
-              {lang === 'ar' ? `فواتير معلّقة (${heldInvoices.length}):` : `Held (${heldInvoices.length}):`}
-            </span>
-            {heldInvoices.map((h) => (
+
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <div className="pills">
+            {(
+              [
+                ['all', t.all],
+                ['service', t.services],
+                ['package', t.packages],
+                ['product', lang === 'ar' ? 'منتجات العناية' : t.products],
+              ] as const
+            ).map(([key, label]) => (
               <button
-                key={h.id}
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => resumeHeldInvoice(h)}
+                key={key}
+                className={`pill ${filterType === key ? 'active' : ''}`}
+                onClick={() => setFilterType(key)}
               >
-                <PlayCircle size={14} color="var(--brand)" />
-                <span>{h.label}</span>
-                <span className="tabular" style={{ opacity: 0.7 }}>({h.cart.length})</span>
+                {label}
               </button>
             ))}
           </div>
-        )}
-      </div>
 
-      <div className="pos-layout">
-        {/* Left: Catalog */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ position: 'relative' }}>
-              <Search
-                size={17}
-                style={{
-                  position: 'absolute',
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  insetInlineStart: 12,
-                  color: 'var(--text-muted)',
-                }}
-              />
-              <input
-                className="input"
-                style={{ paddingInlineStart: 38 }}
-                placeholder={t.searchCatalog}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
+          {heldInvoices.length > 0 && (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+                {lang === 'ar' ? `معلّقة (${heldInvoices.length}):` : `Held (${heldInvoices.length}):`}
+              </span>
+              {heldInvoices.map((h) => (
+                <button
+                  key={h.id}
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => resumeHeldInvoice(h)}
+                >
+                  <PlayCircle size={13} color="var(--brand)" />
+                  <span>{h.label}</span>
+                </button>
+              ))}
             </div>
+          )}
+        </div>
 
-            <div className="pills" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-              <div className="pills">
-                {(
-                  [
-                    ['all', t.all],
-                    ['service', t.services],
-                    ['package', t.packages],
-                    ['product', t.products],
-                  ] as const
-                ).map(([key, label]) => (
-                  <button
-                    key={key}
-                    className={`pill ${filterType === key ? 'active' : ''}`}
-                    onClick={() => setFilterType(key)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowCustomItem(true)}>
-                {lang === 'ar' ? '+ بند مخصص' : '+ Custom Item'}
-              </button>
-            </div>
-          </div>
-
-          <div className="catalog-grid">
-            {filteredCatalog.map((item) => (
-              <button key={item.id} className="catalog-card" onClick={() => addToCart(item)}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-                  <span className={`catalog-tag tag-${item.type}`}>
-                    {lang === 'ar' ? item.category_ar : item.category_en}
-                  </span>
-                  {item.type === 'package' && (
-                    <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--brand)' }} className="tabular">
-                      {item.sessions_count} {t.sessions}
-                    </span>
-                  )}
-                </div>
-
+        <div className="catalog-grid">
+          {filteredCatalog.map((item) => {
+            const inCartLine = cart.find((l) => l.catalog?.id === item.id);
+            return (
+              <button
+                key={item.id}
+                className={`catalog-card ${inCartLine ? 'in-cart' : ''}`}
+                onClick={() => addToCart(item)}
+              >
+                {inCartLine && <span className="catalog-qty-badge tabular">{inCartLine.qty}</span>}
+                <span className="catalog-tag">
+                  {lang === 'ar' ? item.category_ar : item.category_en}
+                  {item.type === 'package' ? ` • ${item.sessions_count} ${t.sessions}` : ''}
+                </span>
                 <div className="catalog-name">{lang === 'ar' ? item.name_ar : item.name_en}</div>
-
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto', width: '100%' }}>
                   <span className="catalog-price tabular">{formatMoney(item.price, lang)}</span>
                   {item.type === 'product' && item.linked_stock_qty != null && (
                     <span
                       style={{
                         fontSize: '0.72rem',
-                        fontWeight: 700,
+                        fontWeight: 600,
                         color: item.linked_stock_qty <= (item.linked_min_stock || 5) ? 'var(--rose)' : 'var(--text-muted)',
                       }}
                       className="tabular"
@@ -471,26 +462,28 @@ export function PosPage({
                   )}
                 </div>
               </button>
-            ))}
-          </div>
+            );
+          })}
         </div>
+      </div>
 
-        {/* Right: Invoice Cart */}
-        <div className="card cart-panel">
+      {/* Right: Docked Full-Height Register Panel */}
+      <div className="pos-register-pane">
+        <div className="pos-register-head">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-            <h3 style={{ fontSize: '1.05rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Receipt size={18} color="var(--accent)" />
+            <h3 style={{ fontSize: '0.98rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: 7 }}>
+              <Receipt size={16} color="var(--accent)" />
               {t.cartTitle}
             </h3>
             <div style={{ display: 'flex', gap: 6 }}>
               {cart.length > 0 && (
-                <button type="button" className="btn btn-secondary btn-sm" onClick={holdCurrentInvoice} title={lang === 'ar' ? 'تعليق الفاتورة مؤقتاً' : 'Hold invoice'}>
-                  <PauseCircle size={14} />
+                <button type="button" className="btn btn-secondary btn-sm" onClick={holdCurrentInvoice}>
+                  <PauseCircle size={13} />
                   {lang === 'ar' ? 'تعليق' : 'Hold'}
                 </button>
               )}
               <button className="btn btn-secondary btn-sm" onClick={() => setShowNewClient(true)}>
-                <UserPlus size={14} />
+                <UserPlus size={13} />
                 {t.addQuickClient}
               </button>
             </div>
@@ -502,41 +495,35 @@ export function PosPage({
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
-                background: '#f0ecf9',
-                color: '#6941c6',
-                padding: '7px 10px',
-                borderRadius: 8,
-                fontSize: '0.8rem',
+                background: 'var(--brand-soft)',
+                color: 'var(--brand)',
+                padding: '6px 10px',
+                borderRadius: 6,
+                fontSize: '0.78rem',
                 fontWeight: 700,
               }}
             >
               <span>
                 {t.linkedAppointment}: {linkedAppt.booking_code}
               </span>
-              <button
-                type="button"
-                className="qty-btn"
-                style={{ color: '#6941c6' }}
-                onClick={() => setLinkedAppt(null)}
-              >
+              <button type="button" className="qty-btn" onClick={() => setLinkedAppt(null)}>
                 ×
               </button>
             </div>
           )}
 
           <div>
-            <label className="form-label">{t.selectClient}</label>
             {selectedClientId ? (
               <div
                 style={{
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
-                  padding: '8px 11px',
+                  padding: '7px 10px',
                   border: '1px solid var(--border-strong)',
                   borderRadius: 'var(--radius-sm)',
                   background: 'var(--brand-soft)',
-                  fontSize: '0.86rem',
+                  fontSize: '0.84rem',
                 }}
               >
                 <div>
@@ -610,16 +597,16 @@ export function PosPage({
                     ))}
                   </div>
                 )}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginTop: 6 }}>
                   <input
                     className="input"
-                    placeholder={lang === 'ar' ? 'أو اسم عميل جديد' : 'Or new client name'}
+                    placeholder={lang === 'ar' ? 'اسم عميل جديد' : 'New client name'}
                     value={quickClientName}
                     onChange={(e) => setQuickClientName(e.target.value)}
                   />
                   <input
                     className="input tabular"
-                    placeholder={lang === 'ar' ? 'رقم الموبايل (يُحفظ تلقائياً)' : 'Phone (auto-saved)'}
+                    placeholder={lang === 'ar' ? 'رقم الموبايل' : 'Phone'}
                     value={quickClientPhone}
                     onChange={(e) => setQuickClientPhone(e.target.value)}
                   />
@@ -627,323 +614,247 @@ export function PosPage({
               </div>
             )}
           </div>
+        </div>
 
+        {/* Scrollable Cart Items */}
+        <div className="pos-register-body">
           {cart.length === 0 ? (
-            <div
-              style={{
-                padding: '32px 16px',
-                textAlign: 'center',
-                color: 'var(--text-muted)',
-                fontSize: '0.86rem',
-                border: '1px dashed var(--border)',
-                borderRadius: 'var(--radius-sm)',
-              }}
-            >
+            <div style={{ margin: 'auto', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.84rem', padding: '24px 12px' }}>
               {t.emptyCart}
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 280, overflowY: 'auto' }}>
-              {cart.map((line) => (
-                <div key={line.key} className="cart-item">
-                  <div className="cart-item-top">
-                    <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>
-                      {lang === 'ar' ? line.name_ar : line.name_en}
-                    </div>
-                    <button
-                      className="qty-btn"
-                      style={{ color: 'var(--rose)' }}
-                      onClick={() => updateQty(line.key, -line.qty)}
-                    >
-                      <Trash2 size={14} />
+            cart.map((line) => (
+              <div key={line.key} className="cart-item">
+                <div className="cart-item-top">
+                  <div style={{ fontWeight: 700, fontSize: '0.85rem' }}>
+                    {lang === 'ar' ? line.name_ar : line.name_en}
+                  </div>
+                  <button
+                    className="qty-btn"
+                    style={{ color: 'var(--rose)' }}
+                    onClick={() => updateQty(line.key, -line.qty)}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                  <div className="qty-controls">
+                    <button className="qty-btn" onClick={() => updateQty(line.key, -1)}>
+                      -
+                    </button>
+                    <span className="tabular" style={{ minWidth: 20, textAlign: 'center', fontWeight: 700, fontSize: '0.82rem' }}>
+                      {line.qty}
+                    </span>
+                    <button className="qty-btn" onClick={() => updateQty(line.key, 1)}>
+                      +
                     </button>
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                    <div className="qty-controls">
-                      <button className="qty-btn" onClick={() => updateQty(line.key, -1)}>
-                        -
-                      </button>
-                      <span className="tabular" style={{ minWidth: 20, textAlign: 'center', fontWeight: 700, fontSize: '0.84rem' }}>
-                        {line.qty}
-                      </span>
-                      <button className="qty-btn" onClick={() => updateQty(line.key, 1)}>
-                        +
-                      </button>
-                    </div>
+                  {line.item_type !== 'product' && staff.length > 1 && (
+                    <select
+                      className="select"
+                      style={{ padding: '4px 8px', fontSize: '0.76rem', flex: 1 }}
+                      value={line.staff_id ?? ''}
+                      onChange={(e) => updateStaff(line.key, e.target.value)}
+                    >
+                      <option value="">{t.noStaff}</option>
+                      {staff.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {lang === 'ar' ? s.name_ar : s.name_en}
+                        </option>
+                      ))}
+                    </select>
+                  )}
 
-                    {line.item_type !== 'product' && staff.length > 1 && (
-                      <select
-                        className="select"
-                        style={{ padding: '4px 8px', fontSize: '0.78rem', flex: 1 }}
-                        value={line.staff_id ?? ''}
-                        onChange={(e) => updateStaff(line.key, e.target.value)}
-                      >
-                        <option value="">{t.noStaff}</option>
-                        {staff.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {lang === 'ar' ? s.name_ar : s.name_en}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                      <input
-                        type="number"
-                        min={0}
-                        className="input tabular"
-                        style={{ width: 82, padding: '3px 7px', textAlign: 'end', fontWeight: 700, fontSize: '0.84rem' }}
-                        value={line.unit_price}
-                        onChange={(e) => updatePrice(line.key, Number(e.target.value))}
-                        title={lang === 'ar' ? 'تعديل السعر' : 'Edit price'}
-                      />
-                      <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>{t.currency}</span>
-                    </div>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <input
+                      type="number"
+                      min={0}
+                      className="input tabular"
+                      style={{ width: 80, padding: '3px 7px', textAlign: 'end', fontWeight: 700, fontSize: '0.83rem' }}
+                      value={line.unit_price}
+                      onChange={(e) => updatePrice(line.key, Number(e.target.value))}
+                    />
+                    <span style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>{t.currency}</span>
                   </div>
                 </div>
-              ))}
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Pinned Checkout Footer */}
+        <div className="pos-register-foot">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600 }}>{t.discount}</span>
+            <div style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${discountMode === 'egp' ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => setDiscountMode('egp')}
+              >
+                {t.currency}
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${discountMode === 'pct' ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => setDiscountMode('pct')}
+              >
+                %
+              </button>
+              <input
+                type="number"
+                min={0}
+                className="input tabular"
+                style={{ width: 84, textAlign: 'end', padding: '5px 8px' }}
+                value={discount}
+                onChange={(e) => setDiscount(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {taxAmount > 0 && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+              <span>{t.tax} ({taxRate}%)</span>
+              <span className="tabular">+ {formatMoney(taxAmount, lang)}</span>
             </div>
           )}
 
-          {/* Totals & Payment */}
-          <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12, display: 'grid', gap: 10 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem' }}>
-              <span style={{ color: 'var(--text-muted)' }}>{t.subtotal}</span>
-              <strong className="tabular">{formatMoney(subtotal, lang)}</strong>
-            </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 6, borderTop: '1.5px solid #4A182B' }}>
+            <span style={{ fontWeight: 800, fontSize: '0.94rem' }}>{t.total}</span>
+            <span className="tabular" style={{ fontWeight: 800, fontSize: '1.2rem', color: '#4A182B' }}>
+              {formatMoney(total, lang)}
+            </span>
+          </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-              <label style={{ fontSize: '0.84rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-                {t.discount}
-              </label>
-              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                <button
-                  type="button"
-                  className={`btn btn-sm ${discountMode === 'egp' ? 'btn-primary' : 'btn-secondary'}`}
-                  onClick={() => setDiscountMode('egp')}
-                >
-                  {t.currency}
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-sm ${discountMode === 'pct' ? 'btn-primary' : 'btn-secondary'}`}
-                  onClick={() => setDiscountMode('pct')}
-                >
-                  %
-                </button>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-muted)' }}>{t.paymentMethod}</span>
+            <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <input type="checkbox" checked={splitMode} onChange={(e) => setSplitMode(e.target.checked)} />
+              {t.splitPayment}
+            </label>
+          </div>
+
+          {!splitMode ? (
+            <>
+              <div className="pay-methods">
+                {(
+                  [
+                    ['cash', t.cash, Banknote],
+                    ['visa', t.visa, CreditCard],
+                    ['instapay', t.instapay, Smartphone],
+                    ['wallet', t.wallet, Wallet],
+                  ] as const
+                ).map(([method, label, Icon]) => (
+                  <button
+                    key={method}
+                    type="button"
+                    className={`pay-btn ${paymentMethod === method ? 'active' : ''}`}
+                    onClick={() => setPaymentMethod(method)}
+                  >
+                    <Icon size={14} />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 6, alignItems: 'center' }}>
                 <input
                   type="number"
                   min={0}
                   className="input tabular"
-                  style={{ width: 92, textAlign: 'end', padding: '6px 10px' }}
-                  value={discount}
-                  onChange={(e) => setDiscount(e.target.value)}
+                  placeholder={paymentMethod === 'cash' ? (lang === 'ar' ? `المستلم (${total})` : `Received (${total})`) : String(total)}
+                  value={paidInput}
+                  onChange={(e) => setPaidInput(e.target.value)}
                 />
+                <button type="button" className="btn btn-secondary btn-sm" style={{ height: 35 }} onClick={() => setPaidInput(String(total))}>
+                  {t.payFull}
+                </button>
               </div>
-            </div>
 
-            {taxAmount > 0 && (
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.84rem', color: 'var(--text-muted)' }}>
-                <span>
-                  {t.tax} ({taxRate}%)
-                </span>
-                <span className="tabular">+ {formatMoney(taxAmount, lang)}</span>
-              </div>
-            )}
-
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                padding: '10px 0 4px',
-                borderTop: '1.5px solid #4A182B',
-              }}
-            >
-              <span style={{ fontWeight: 800, fontSize: '0.96rem' }}>{t.total}</span>
-              <span className="tabular" style={{ fontWeight: 800, fontSize: '1.22rem', color: '#4A182B' }}>
-                {formatMoney(total, lang)}
-              </span>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <label className="form-label" style={{ margin: 0 }}>{t.paymentMethod}</label>
-              <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--accent)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                <input
-                  type="checkbox"
-                  checked={splitMode}
-                  onChange={(e) => setSplitMode(e.target.checked)}
-                />
-                {t.splitPayment}
-              </label>
-            </div>
-
-            {!splitMode ? (
-              <>
-                <div className="pay-methods">
-                  {(
-                    [
-                      ['cash', t.cash, Banknote],
-                      ['visa', t.visa, CreditCard],
-                      ['instapay', t.instapay, Smartphone],
-                      ['wallet', t.wallet, Wallet],
-                    ] as const
-                  ).map(([method, label, Icon]) => (
+              {paymentMethod === 'cash' && total > 0 && (
+                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                  {[100, 200, 500, 1000, 2000].map((amt) => (
                     <button
-                      key={method}
+                      key={amt}
                       type="button"
-                      className={`pay-btn ${paymentMethod === method ? 'active' : ''}`}
-                      onClick={() => setPaymentMethod(method)}
+                      className="btn btn-secondary btn-sm tabular"
+                      style={{ padding: '3px 7px', fontSize: '0.72rem' }}
+                      onClick={() => setPaidInput(String((Number(paidInput) || 0) + amt))}
                     >
-                      <Icon size={15} />
-                      <span>{label}</span>
+                      +{amt}
                     </button>
                   ))}
                 </div>
+              )}
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8, alignItems: 'end' }}>
-                  <div>
-                    <label className="form-label">
-                      {paymentMethod === 'cash'
-                        ? lang === 'ar'
-                          ? 'المبلغ المستلم (كاش)'
-                          : 'Cash Received'
-                        : t.paidAmount}
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      className="input tabular"
-                      placeholder={String(total)}
-                      value={paidInput}
-                      onChange={(e) => setPaidInput(e.target.value)}
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    style={{ height: 39 }}
-                    onClick={() => setPaidInput(String(total))}
-                  >
-                    {t.payFull}
-                  </button>
+              {changeDue > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.84rem', fontWeight: 800, color: 'var(--emerald)', background: 'var(--emerald-soft)', padding: '6px 10px', borderRadius: 6 }}>
+                  <span>{lang === 'ar' ? 'الباقي للعميل' : 'Change Due'}</span>
+                  <span className="tabular">{formatMoney(changeDue, lang)}</span>
                 </div>
-
-                {paymentMethod === 'cash' && total > 0 && (
-                  <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                    {[100, 200, 500, 1000, 2000].map((amt) => (
-                      <button
-                        key={amt}
-                        type="button"
-                        className="btn btn-secondary btn-sm tabular"
-                        style={{ padding: '4px 8px', fontSize: '0.74rem' }}
-                        onClick={() => setPaidInput(String((Number(paidInput) || 0) + amt))}
-                      >
-                        +{amt}
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {changeDue > 0 && (
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      fontSize: '0.86rem',
-                      fontWeight: 800,
-                      color: 'var(--emerald)',
-                      background: 'var(--emerald-soft)',
-                      padding: '8px 11px',
-                      borderRadius: 7,
-                    }}
+              )}
+            </>
+          ) : (
+            <div style={{ display: 'grid', gap: 6 }}>
+              {splitLines.map((sl, idx) => (
+                <div key={idx} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                  <select
+                    className="select"
+                    value={sl.method}
+                    onChange={(e) =>
+                      setSplitLines((prev) =>
+                        prev.map((row, i) => (i === idx ? { ...row, method: e.target.value as PaymentMethod } : row))
+                      )
+                    }
                   >
-                    <span>{lang === 'ar' ? 'الباقي للعميل (Change)' : 'Change Due'}</span>
-                    <span className="tabular">{formatMoney(changeDue, lang)}</span>
-                  </div>
-                )}
-              </>
-            ) : (
-              <div style={{ display: 'grid', gap: 8 }}>
-                {splitLines.map((sl, idx) => (
-                  <div key={idx} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                    <select
-                      className="select"
-                      value={sl.method}
-                      onChange={(e) =>
-                        setSplitLines((prev) =>
-                          prev.map((row, i) => (i === idx ? { ...row, method: e.target.value as PaymentMethod } : row))
-                        )
-                      }
-                    >
-                      <option value="cash">{t.cash}</option>
-                      <option value="visa">{t.visa}</option>
-                      <option value="instapay">{t.instapay}</option>
-                      <option value="wallet">{t.wallet}</option>
-                    </select>
-                    <input
-                      type="number"
-                      min={0}
-                      className="input tabular"
-                      placeholder="0"
-                      value={sl.amount}
-                      onChange={(e) =>
-                        setSplitLines((prev) =>
-                          prev.map((row, i) => (i === idx ? { ...row, amount: e.target.value } : row))
-                        )
-                      }
-                    />
-                  </div>
-                ))}
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => setSplitLines((prev) => [...prev, { method: 'instapay', amount: '' }])}
-                >
-                  {t.addPaymentLine}
-                </button>
-              </div>
-            )}
-
-            {remaining > 0 && (
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  fontSize: '0.84rem',
-                  fontWeight: 700,
-                  color: 'var(--rose)',
-                  background: 'var(--rose-soft)',
-                  padding: '7px 10px',
-                  borderRadius: 8,
-                }}
+                    <option value="cash">{t.cash}</option>
+                    <option value="visa">{t.visa}</option>
+                    <option value="instapay">{t.instapay}</option>
+                    <option value="wallet">{t.wallet}</option>
+                  </select>
+                  <input
+                    type="number"
+                    min={0}
+                    className="input tabular"
+                    placeholder="0"
+                    value={sl.amount}
+                    onChange={(e) =>
+                      setSplitLines((prev) =>
+                        prev.map((row, i) => (i === idx ? { ...row, amount: e.target.value } : row))
+                      )
+                    }
+                  />
+                </div>
+              ))}
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setSplitLines((prev) => [...prev, { method: 'instapay', amount: '' }])}
               >
-                <span>{t.remaining}</span>
-                <span className="tabular">{formatMoney(remaining, lang)}</span>
-              </div>
-            )}
+                {t.addPaymentLine}
+              </button>
+            </div>
+          )}
 
-            <input
-              className="input"
-              placeholder={t.notesPlaceholder}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-            />
+          {remaining > 0 && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', fontWeight: 700, color: 'var(--rose)', background: 'var(--rose-soft)', padding: '6px 10px', borderRadius: 6 }}>
+              <span>{t.remaining}</span>
+              <span className="tabular">{formatMoney(remaining, lang)}</span>
+            </div>
+          )}
 
-            {error && (
-              <div style={{ color: 'var(--rose)', fontSize: '0.82rem', fontWeight: 700 }}>{error}</div>
-            )}
+          {error && <div style={{ color: 'var(--rose)', fontSize: '0.8rem', fontWeight: 700 }}>{error}</div>}
 
-            <button
-              className="btn btn-emerald"
-              style={{ width: '100%', padding: '12px', fontSize: '0.94rem' }}
-              disabled={cart.length === 0 || submitting}
-              onClick={handleCheckout}
-            >
-              <Receipt size={17} />
-              {submitting ? t.processing : t.checkoutBtn}
-            </button>
-          </div>
+          <button
+            className="btn btn-primary"
+            style={{ width: '100%', padding: '11px', fontSize: '0.92rem' }}
+            disabled={cart.length === 0 || submitting}
+            onClick={handleCheckout}
+          >
+            {submitting ? t.processing : t.checkoutBtn}
+          </button>
         </div>
       </div>
 

@@ -181,7 +181,7 @@ export function SettingsCatalogPage({
               <thead>
                 <tr>
                   <th>{t.item}</th>
-                  <th>Type</th>
+                  <th>{lang === 'ar' ? 'النوع' : 'Type'}</th>
                   <th>{t.price}</th>
                   <th>{t.sessions}</th>
                   <th></th>
@@ -380,7 +380,7 @@ export function SettingsCatalogPage({
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button type="button" className="btn btn-secondary btn-sm" onClick={handleDownloadBackup}>
                   <Download size={14} />
-                  {lang === 'ar' ? 'نسخة احتياطية (Backup)' : 'Download Backup'}
+                  {lang === 'ar' ? 'تحميل نسخة احتياطية' : 'Download Backup'}
                 </button>
                 <button type="button" className="btn btn-danger btn-sm" onClick={handleResetAll}>
                   <Trash2 size={14} />
@@ -401,7 +401,7 @@ export function SettingsCatalogPage({
             </h3>
             <form className="form-grid" onSubmit={handleSaveCatalog}>
               <div>
-                <label className="form-label">Type</label>
+                <label className="form-label">{lang === 'ar' ? 'النوع' : 'Type'}</label>
                 <select className="select" value={cType} onChange={(e) => setCType(e.target.value as any)}>
                   <option value="service">{t.services}</option>
                   <option value="package">{t.packages}</option>

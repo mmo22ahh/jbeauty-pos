@@ -271,7 +271,7 @@ export function AppointmentsPage({
                 <th>{t.item}</th>
                 <th>{t.bookingDate}</th>
                 <th>{t.specialist}</th>
-                <th>Status</th>
+                <th>{lang === 'ar' ? 'الحالة' : 'Status'}</th>
                 <th></th>
               </tr>
             </thead>

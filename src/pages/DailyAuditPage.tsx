@@ -84,7 +84,7 @@ export function DailyAuditPage({ lang, settings, onViewInvoice }: DailyAuditPage
     window.open(`https://wa.me/${intlPhone}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
   };
 
-  if (!report) return <div className="card">Loading...</div>;
+  if (!report) return <div className="card">{lang === 'ar' ? 'جاري التحميل...' : 'Loading...'}</div>;
 
   const { summary, paymentsByMethod, servicesSold, invoices, expenses, packageSessions } = report;
 

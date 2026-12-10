@@ -77,7 +77,7 @@ export function ShiftsPage({ lang, onRefreshBootstrap }: ShiftsPageProps) {
     await onRefreshBootstrap();
   };
 
-  if (!data) return <div className="card">Loading...</div>;
+  if (!data) return <div className="card">{lang === 'ar' ? 'جاري التحميل...' : 'Loading...'}</div>;
 
   const { activeSummary, shifts } = data;
 
@@ -86,7 +86,6 @@ export function ShiftsPage({ lang, onRefreshBootstrap }: ShiftsPageProps) {
       <div className="page-header">
         <div>
           <h2>{t.shiftsTitle}</h2>
-          <p>{t.brandSub}</p>
         </div>
       </div>
 

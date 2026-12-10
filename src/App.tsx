@@ -148,7 +148,7 @@ export function App() {
         pendingBookingsCount={pendingBookingsCount}
       />
 
-      <main className="main-content">
+      <main className={`main-content ${page === 'pos' ? 'pos-mode' : ''}`}>
         {page === 'pos' && (
           <PosPage
             lang={lang}
@@ -176,18 +176,18 @@ export function App() {
 
         {page === 'clients' && (
           <div>
-            <div className="pills" style={{ marginBottom: 14 }}>
+            <div className="subtabs">
               <button
-                className={`pill ${clientsTab === 'clients' ? 'active' : ''}`}
+                className={`subtab ${clientsTab === 'clients' ? 'active' : ''}`}
                 onClick={() => setClientsTab('clients')}
               >
-                {lang === 'ar' ? 'ملفات العملاء والمديونيات' : 'Clients & Balances'}
+                {lang === 'ar' ? 'العملاء والمديونيات' : 'Clients & Balances'}
               </button>
               <button
-                className={`pill ${clientsTab === 'packages' ? 'active' : ''}`}
+                className={`subtab ${clientsTab === 'packages' ? 'active' : ''}`}
                 onClick={() => setClientsTab('packages')}
               >
-                {lang === 'ar' ? 'باقات الجلسات النشطة' : 'Session Packages'}
+                {lang === 'ar' ? 'باقات الجلسات' : 'Session Packages'}
               </button>
             </div>
             {clientsTab === 'clients' ? (
@@ -204,30 +204,30 @@ export function App() {
 
         {page === 'shifts' && (
           <div>
-            <div className="pills" style={{ marginBottom: 14 }}>
+            <div className="subtabs">
               <button
-                className={`pill ${ledgerTab === 'daily' ? 'active' : ''}`}
+                className={`subtab ${ledgerTab === 'daily' ? 'active' : ''}`}
                 onClick={() => setLedgerTab('daily')}
               >
-                {lang === 'ar' ? 'الجرد اليومي / الشهري' : 'Daily / Monthly Audit'}
+                {lang === 'ar' ? 'الجرد اليومي والشهري' : 'Daily / Monthly Audit'}
               </button>
               <button
-                className={`pill ${ledgerTab === 'invoices' ? 'active' : ''}`}
+                className={`subtab ${ledgerTab === 'invoices' ? 'active' : ''}`}
                 onClick={() => setLedgerTab('invoices')}
               >
                 {lang === 'ar' ? 'سجل الفواتير' : 'All Invoices'}
               </button>
               <button
-                className={`pill ${ledgerTab === 'shifts' ? 'active' : ''}`}
+                className={`subtab ${ledgerTab === 'shifts' ? 'active' : ''}`}
                 onClick={() => setLedgerTab('shifts')}
               >
                 {lang === 'ar' ? 'تقفيل الوردية والمصروفات' : 'Shift Drawer & Expenses'}
               </button>
               <button
-                className={`pill ${ledgerTab === 'reports' ? 'active' : ''}`}
+                className={`subtab ${ledgerTab === 'reports' ? 'active' : ''}`}
                 onClick={() => setLedgerTab('reports')}
               >
-                {lang === 'ar' ? 'الإجمالي العام' : 'Overall Summary'}
+                {lang === 'ar' ? 'ملخص العيادة' : 'Overall Summary'}
               </button>
             </div>
             {ledgerTab === 'daily' && (
@@ -256,22 +256,22 @@ export function App() {
 
         {page === 'settings' && role === 'admin' && (
           <div>
-            <div className="pills" style={{ marginBottom: 14 }}>
+            <div className="subtabs">
               <button
-                className={`pill ${adminTab === 'catalog' ? 'active' : ''}`}
+                className={`subtab ${adminTab === 'catalog' ? 'active' : ''}`}
                 onClick={() => setAdminTab('catalog')}
               >
                 {lang === 'ar' ? 'الخدمات والأسعار والإعدادات' : 'Services, Prices & Settings'}
               </button>
               <button
-                className={`pill ${adminTab === 'inventory' ? 'active' : ''}`}
+                className={`subtab ${adminTab === 'inventory' ? 'active' : ''}`}
                 onClick={() => setAdminTab('inventory')}
               >
                 {lang === 'ar' ? 'المخزون والمستهلكات' : 'Inventory & Supplies'}
                 {lowStockCount > 0 ? ` (${lowStockCount})` : ''}
               </button>
               <button
-                className={`pill ${adminTab === 'staff' ? 'active' : ''}`}
+                className={`subtab ${adminTab === 'staff' ? 'active' : ''}`}
                 onClick={() => setAdminTab('staff')}
               >
                 {lang === 'ar' ? 'الدكتورة والطاقم' : 'Doctor & Staff'}

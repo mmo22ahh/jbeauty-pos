@@ -206,7 +206,7 @@ export function InventoryPage({ lang, onRefreshBootstrap }: InventoryPageProps) 
             </h3>
             <form className="form-grid" onSubmit={handleSave}>
               <div>
-                <label className="form-label">Type</label>
+                <label className="form-label">{lang === 'ar' ? 'النوع' : 'Type'}</label>
                 <select className="select" value={itemType} onChange={(e) => setItemType(e.target.value as any)}>
                   <option value="consumable">{t.consumables}</option>
                   <option value="retail">{t.retail}</option>
