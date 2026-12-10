@@ -356,16 +356,34 @@ router.delete('/catalog/:id', (req, res) => {
 });
 
 // --- INVOICES & POS CHECKOUT ---
-router.get('/invoices', (_req, res) => {
-  const rows = db
-    .prepare(
-      `SELECT i.*, c.name as client_name, c.phone as client_phone
-       FROM invoices i
-       LEFT JOIN clients c ON c.id = i.client_id
-       ORDER BY i.id DESC
-       LIMIT 100`
-    )
-    .all();
+router.get('/invoices', (req, res) => {
+  const q = String(req.query.q || '').trim();
+  const status = String(req.query.status || 'all');
+
+  let sql = `
+    SELECT i.*, c.name as client_name, c.phone as client_phone,
+      (SELECT COUNT(*) FROM invoice_items ii WHERE ii.invoice_id = i.id) as items_count
+    FROM invoices i
+    LEFT JOIN clients c ON c.id = i.client_id
+    WHERE 1=1
+  `;
+  const params = [];
+
+  if (status === 'refunded') {
+    sql += ' AND COALESCE(i.is_refunded, 0) = 1';
+  } else if (status === 'paid' || status === 'partial' || status === 'unpaid') {
+    sql += ' AND i.status = ? AND COALESCE(i.is_refunded, 0) = 0';
+    params.push(status);
+  }
+
+  if (q) {
+    const like = `%${q}%`;
+    sql += ' AND (i.invoice_no LIKE ? OR c.name LIKE ? OR c.phone LIKE ?)';
+    params.push(like, like, like);
+  }
+
+  sql += ' ORDER BY i.id DESC LIMIT 300';
+  const rows = db.prepare(sql).all(...params);
   res.json(rows);
 });
 
@@ -1263,29 +1281,31 @@ router.post('/admin/reset-transactions', (_req, res) => {
   }
 });
 
-// --- DAILY AUDIT / Z-REPORT ---
+// --- DAILY / DATE-RANGE AUDIT (Z-REPORT) ---
 router.get('/reports/daily', (req, res) => {
-  const date = String(req.query.date || new Date().toISOString().slice(0, 10));
+  const today = new Date().toISOString().slice(0, 10);
+  const fromDate = String(req.query.from || req.query.date || today);
+  const toDate = String(req.query.to || req.query.date || fromDate);
 
   const rawInvoices = db
     .prepare(
       `SELECT i.*, c.name as client_name, c.phone as client_phone
        FROM invoices i
        LEFT JOIN clients c ON c.id = i.client_id
-       WHERE date(i.created_at) = ?
+       WHERE date(i.created_at) BETWEEN ? AND ?
        ORDER BY i.id DESC`
     )
-    .all(date);
+    .all(fromDate, toDate);
 
   const invoiceItemsRows = db
     .prepare(
       `SELECT ii.*
        FROM invoice_items ii
        JOIN invoices i ON i.id = ii.invoice_id
-       WHERE date(i.created_at) = ?
+       WHERE date(i.created_at) BETWEEN ? AND ?
        ORDER BY ii.id ASC`
     )
-    .all(date);
+    .all(fromDate, toDate);
 
   const itemsByInvoice = new Map();
   for (const row of invoiceItemsRows) {
@@ -1302,25 +1322,25 @@ router.get('/reports/daily', (req, res) => {
     .prepare(
       `SELECT method, COALESCE(SUM(amount), 0) as total, COUNT(*) as count
        FROM invoice_payments
-       WHERE date(created_at) = ?
+       WHERE date(created_at) BETWEEN ? AND ?
        GROUP BY method`
     )
-    .all(date);
+    .all(fromDate, toDate);
 
   const servicesSold = db
     .prepare(
       `SELECT ii.name_ar, ii.name_en, ii.item_type, SUM(ii.qty) as qty, SUM(ii.line_total) as total
        FROM invoice_items ii
        JOIN invoices i ON i.id = ii.invoice_id
-       WHERE date(i.created_at) = ? AND COALESCE(i.is_refunded, 0) = 0
+       WHERE date(i.created_at) BETWEEN ? AND ? AND COALESCE(i.is_refunded, 0) = 0
        GROUP BY ii.name_ar, ii.name_en, ii.item_type
        ORDER BY total DESC`
     )
-    .all(date);
+    .all(fromDate, toDate);
 
   const expenses = db
-    .prepare('SELECT * FROM expenses WHERE date(created_at) = ? ORDER BY id DESC')
-    .all(date);
+    .prepare('SELECT * FROM expenses WHERE date(created_at) BETWEEN ? AND ? ORDER BY id DESC')
+    .all(fromDate, toDate);
 
   const packageSessions = db
     .prepare(
@@ -1328,10 +1348,10 @@ router.get('/reports/daily', (req, res) => {
        FROM session_redemptions sr
        JOIN clients c ON c.id = sr.client_id
        JOIN client_packages cp ON cp.id = sr.client_package_id
-       WHERE date(sr.redeemed_at) = ?
+       WHERE date(sr.redeemed_at) BETWEEN ? AND ?
        ORDER BY sr.id DESC`
     )
-    .all(date);
+    .all(fromDate, toDate);
 
   const activeInvoices = invoices.filter((i) => !i.is_refunded);
   const totalBilled = activeInvoices.reduce((s, i) => s + Number(i.total || 0), 0);
@@ -1344,7 +1364,9 @@ router.get('/reports/daily', (req, res) => {
   const netCash = cashCollected - totalExpenses;
 
   res.json({
-    date,
+    date: fromDate === toDate ? fromDate : `${fromDate} → ${toDate}`,
+    fromDate,
+    toDate,
     summary: {
       invoicesCount: activeInvoices.length,
       refundedCount: invoices.length - activeInvoices.length,
@@ -1364,4 +1386,25 @@ router.get('/reports/daily', (req, res) => {
     expenses,
     packageSessions,
   });
+});
+
+// --- FULL BACKUP EXPORT ---
+router.get('/admin/backup', (_req, res) => {
+  const backup = {
+    exported_at: new Date().toISOString(),
+    clinic_settings: db.prepare('SELECT * FROM clinic_settings').all(),
+    staff: db.prepare('SELECT * FROM staff').all(),
+    inventory_items: db.prepare('SELECT * FROM inventory_items').all(),
+    catalog: db.prepare('SELECT * FROM catalog').all(),
+    clients: db.prepare('SELECT * FROM clients').all(),
+    shifts: db.prepare('SELECT * FROM shifts').all(),
+    invoices: db.prepare('SELECT * FROM invoices').all(),
+    invoice_items: db.prepare('SELECT * FROM invoice_items').all(),
+    invoice_payments: db.prepare('SELECT * FROM invoice_payments').all(),
+    client_packages: db.prepare('SELECT * FROM client_packages').all(),
+    session_redemptions: db.prepare('SELECT * FROM session_redemptions').all(),
+    appointments: db.prepare('SELECT * FROM appointments').all(),
+    expenses: db.prepare('SELECT * FROM expenses').all(),
+  };
+  res.json(backup);
 });

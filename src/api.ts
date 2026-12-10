@@ -38,7 +38,8 @@ export const api = {
     request<any>(`/catalog/${id}`, { method: 'DELETE' }),
 
   // Invoices
-  getInvoices: () => request<any[]>('/invoices'),
+  getInvoices: (q = '', status = 'all') =>
+    request<any[]>(`/invoices?q=${encodeURIComponent(q)}&status=${encodeURIComponent(status)}`),
   getInvoice: (id: number) => request<any>(`/invoices/${id}`),
   createInvoice: (body: any) => request<any>('/invoices', { method: 'POST', body: JSON.stringify(body) }),
   addInvoicePayment: (id: number, body: any) =>
@@ -93,8 +94,9 @@ export const api = {
     request<any>(`/appointments/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
   deleteAppointment: (id: number) => request<any>(`/appointments/${id}`, { method: 'DELETE' }),
 
-  // Daily Audit Report & Admin Reset
-  getDailyReport: (date: string) =>
-    request<any>(`/reports/daily?date=${encodeURIComponent(date)}`),
+  // Daily / Date-Range Audit Report & Admin Backup/Reset
+  getDailyReport: (from: string, to?: string) =>
+    request<any>(`/reports/daily?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to || from)}`),
+  getBackup: () => request<any>('/admin/backup'),
   resetTransactions: () => request<any>('/admin/reset-transactions', { method: 'POST' }),
 };

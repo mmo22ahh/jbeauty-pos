@@ -5,6 +5,7 @@ import {
   Wallet,
   Settings,
   ShieldCheck,
+  Lock,
   Download,
   Languages,
 } from 'lucide-react';
@@ -22,6 +23,7 @@ interface SidebarProps {
   settings: ClinicSettings | null;
   role: UserRole;
   onOpenPinModal: () => void;
+  onLockScreen: () => void;
   canInstallPwa: boolean;
   onInstallPwa: () => void;
   lowStockCount: number;
@@ -37,6 +39,7 @@ export function Sidebar({
   settings,
   role,
   onOpenPinModal,
+  onLockScreen,
   canInstallPwa,
   onInstallPwa,
   lowStockCount,
@@ -107,6 +110,11 @@ export function Sidebar({
         <button className="sidebar-btn" onClick={onOpenPinModal}>
           <ShieldCheck size={15} />
           <span>{role === 'admin' ? t.roleAdmin : t.roleCashier}</span>
+        </button>
+
+        <button className="sidebar-btn" onClick={onLockScreen}>
+          <Lock size={15} />
+          <span>{lang === 'ar' ? 'قفل الشاشة' : 'Lock Screen'}</span>
         </button>
 
         {canInstallPwa && (

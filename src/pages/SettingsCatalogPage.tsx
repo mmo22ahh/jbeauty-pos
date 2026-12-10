@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Settings, PlusCircle, Pencil, Trash2, CheckCircle2, Sparkles, Layers, ShoppingBag } from 'lucide-react';
+import { Settings, PlusCircle, Pencil, Trash2, Download, CheckCircle2, Sparkles, Layers, ShoppingBag } from 'lucide-react';
 import { CatalogItem, ClinicSettings, InventoryItem, Lang } from '../types';
 import { formatMoney, translations } from '../i18n';
 import { api } from '../api';
@@ -124,6 +124,17 @@ export function SettingsCatalogPage({
     await onRefreshBootstrap();
     setSavedMsg(t.savedSuccess);
     setTimeout(() => setSavedMsg(''), 2500);
+  };
+
+  const handleDownloadBackup = async () => {
+    const data = await api.getBackup();
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `jBeauty-Backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleResetAll = async () => {
@@ -366,10 +377,16 @@ export function SettingsCatalogPage({
                 )}
               </div>
 
-              <button type="button" className="btn btn-danger btn-sm" onClick={handleResetAll}>
-                <Trash2 size={14} />
-                {lang === 'ar' ? 'تصفير بيانات التجربة' : 'Reset Test Data'}
-              </button>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={handleDownloadBackup}>
+                  <Download size={14} />
+                  {lang === 'ar' ? 'نسخة احتياطية (Backup)' : 'Download Backup'}
+                </button>
+                <button type="button" className="btn btn-danger btn-sm" onClick={handleResetAll}>
+                  <Trash2 size={14} />
+                  {lang === 'ar' ? 'تصفير بيانات التجربة' : 'Reset Test Data'}
+                </button>
+              </div>
             </div>
           </form>
         </div>

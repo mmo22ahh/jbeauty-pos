@@ -14,16 +14,31 @@ interface DailyAuditPageProps {
 export function DailyAuditPage({ lang, settings, onViewInvoice }: DailyAuditPageProps) {
   const t = translations[lang];
   const today = new Date().toISOString().slice(0, 10);
-  const [date, setDate] = useState(today);
+  const [fromDate, setFromDate] = useState(today);
+  const [toDate, setToDate] = useState(today);
   const [report, setReport] = useState<any>(null);
 
-  const load = async (targetDate: string) => {
-    setReport(await api.getDailyReport(targetDate));
+  const load = async (f: string, to: string) => {
+    setReport(await api.getDailyReport(f, to));
   };
 
   useEffect(() => {
-    load(date);
-  }, [date]);
+    load(fromDate, toDate);
+  }, [fromDate, toDate]);
+
+  const setPreset = (daysBack: number | 'month') => {
+    const now = new Date();
+    const end = now.toISOString().slice(0, 10);
+    if (daysBack === 'month') {
+      const start = `${end.slice(0, 8)}01`;
+      setFromDate(start);
+      setToDate(end);
+    } else {
+      const start = new Date(Date.now() - daysBack * 86400000).toISOString().slice(0, 10);
+      setFromDate(start);
+      setToDate(end);
+    }
+  };
 
   const methodName = (m: string) => {
     if (m === 'cash') return t.cash;
@@ -81,31 +96,52 @@ export function DailyAuditPage({ lang, settings, onViewInvoice }: DailyAuditPage
           <p>{lang === 'ar' ? 'ملخص كامل للمبيعات، التحصيل، المصروفات، وصافي الكاش لأي يوم' : 'Full breakdown of daily sales, payments, expenses, and net cash'}</p>
         </div>
 
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#fff', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius-sm)', padding: '0 8px' }}>
-            <Calendar size={15} color="var(--text-muted)" />
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPreset(0)}>
+            {lang === 'ar' ? 'اليوم' : 'Today'}
+          </button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPreset(6)}>
+            {lang === 'ar' ? 'آخر 7 أيام' : '7 Days'}
+          </button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPreset('month')}>
+            {lang === 'ar' ? 'هذا الشهر' : 'This Month'}
+          </button>
+
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#fff', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius-sm)', padding: '0 8px' }}>
+            <Calendar size={14} color="var(--text-muted)" />
             <input
               type="date"
               className="tabular"
-              style={{ border: 'none', outline: 'none', padding: '7px 2px', fontFamily: 'inherit', fontSize: '0.86rem', background: 'transparent' }}
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
+              style={{ border: 'none', outline: 'none', padding: '6px 2px', fontFamily: 'inherit', fontSize: '0.82rem', background: 'transparent' }}
+              value={fromDate}
+              onChange={(e) => {
+                setFromDate(e.target.value);
+                if (e.target.value > toDate) setToDate(e.target.value);
+              }}
+            />
+            <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>←</span>
+            <input
+              type="date"
+              className="tabular"
+              style={{ border: 'none', outline: 'none', padding: '6px 2px', fontFamily: 'inherit', fontSize: '0.82rem', background: 'transparent' }}
+              value={toDate}
+              onChange={(e) => setToDate(e.target.value)}
             />
           </div>
 
           <button className="btn btn-primary btn-sm" onClick={() => exportDailyAuditPdf(report, lang, settings)}>
             <FileText size={15} />
-            {lang === 'ar' ? 'تصدير PDF' : 'Export PDF'}
+            PDF
           </button>
 
           <button className="btn btn-secondary btn-sm" onClick={() => exportDailyAuditExcel(report, lang, settings)}>
             <FileSpreadsheet size={15} />
-            {lang === 'ar' ? 'تصدير Excel' : 'Export Excel'}
+            Excel
           </button>
 
           <button className="btn btn-emerald btn-sm" onClick={handleWhatsAppReport}>
             <MessageCircle size={15} />
-            {lang === 'ar' ? 'إرسال الجرد واتساب' : 'Send via WhatsApp'}
+            {lang === 'ar' ? 'واتساب' : 'WhatsApp'}
           </button>
         </div>
       </div>

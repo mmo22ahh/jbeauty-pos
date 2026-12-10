@@ -23,6 +23,7 @@ import { StaffPage } from './pages/StaffPage';
 import { InventoryPage } from './pages/InventoryPage';
 import { ShiftsPage } from './pages/ShiftsPage';
 import { DailyAuditPage } from './pages/DailyAuditPage';
+import { InvoicesPage } from './pages/InvoicesPage';
 import { SettingsCatalogPage } from './pages/SettingsCatalogPage';
 import { PublicBookingPage } from './pages/PublicBookingPage';
 
@@ -30,9 +31,10 @@ export function App() {
   const [lang, setLang] = useState<Lang>('ar');
   const [page, setPage] = useState<PageKey>('pos');
   const [clientsTab, setClientsTab] = useState<'clients' | 'packages'>('clients');
-  const [ledgerTab, setLedgerTab] = useState<'daily' | 'shifts' | 'reports'>('daily');
+  const [ledgerTab, setLedgerTab] = useState<'daily' | 'invoices' | 'shifts' | 'reports'>('daily');
   const [adminTab, setAdminTab] = useState<'catalog' | 'inventory' | 'staff'>('catalog');
   const [role, setRole] = useState<UserRole>('admin');
+  const [locked, setLocked] = useState(false);
   const [shift, setShift] = useState<Shift | null>(null);
   const [settings, setSettings] = useState<ClinicSettings | null>(null);
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
@@ -103,6 +105,7 @@ export function App() {
       if (res.role === 'cashier' && page === 'settings') {
         setPage('pos');
       }
+      setLocked(false);
       setShowPinModal(false);
       setPinInput('');
     } catch {
@@ -133,6 +136,11 @@ export function App() {
           setPinInput('');
           setPinError('');
           setShowPinModal(true);
+        }}
+        onLockScreen={() => {
+          setPinInput('');
+          setPinError('');
+          setLocked(true);
         }}
         canInstallPwa={!!deferredPrompt}
         onInstallPwa={handleInstallPwa}
@@ -201,7 +209,13 @@ export function App() {
                 className={`pill ${ledgerTab === 'daily' ? 'active' : ''}`}
                 onClick={() => setLedgerTab('daily')}
               >
-                {lang === 'ar' ? 'الجرد اليومي' : 'Daily Audit'}
+                {lang === 'ar' ? 'الجرد اليومي / الشهري' : 'Daily / Monthly Audit'}
+              </button>
+              <button
+                className={`pill ${ledgerTab === 'invoices' ? 'active' : ''}`}
+                onClick={() => setLedgerTab('invoices')}
+              >
+                {lang === 'ar' ? 'سجل الفواتير' : 'All Invoices'}
               </button>
               <button
                 className={`pill ${ledgerTab === 'shifts' ? 'active' : ''}`}
@@ -221,6 +235,14 @@ export function App() {
                 lang={lang}
                 settings={settings}
                 onViewInvoice={(inv) => setReceiptInvoice(inv)}
+              />
+            )}
+            {ledgerTab === 'invoices' && (
+              <InvoicesPage
+                lang={lang}
+                role={role}
+                onViewInvoice={(inv) => setReceiptInvoice(inv)}
+                onRefreshBootstrap={loadBootstrap}
               />
             )}
             {ledgerTab === 'shifts' && (
@@ -284,6 +306,47 @@ export function App() {
         }}
         onClose={() => setReceiptInvoice(null)}
       />
+
+      {locked && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: '#3b1524',
+            display: 'grid',
+            placeItems: 'center',
+            zIndex: 200,
+            padding: 20,
+          }}
+        >
+          <div className="modal-card" style={{ maxWidth: 340, textAlign: 'center' }}>
+            <div className="wordmark" style={{ fontSize: '2rem', fontWeight: 700, fontStyle: 'italic', color: '#4A182B' }}>
+              {settings?.clinic_name || 'jBeauty'}
+            </div>
+            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginBottom: 16 }}>
+              {lang === 'ar' ? 'الشاشة مقفولة — أدخل الرقم السري للمتابعة' : 'Terminal Locked — Enter PIN to unlock'}
+            </p>
+            <form className="form-grid" onSubmit={handleVerifyPin}>
+              <input
+                type="password"
+                inputMode="numeric"
+                className="input tabular"
+                style={{ fontSize: '1.3rem', letterSpacing: 6, textAlign: 'center' }}
+                autoFocus
+                placeholder="••••"
+                value={pinInput}
+                onChange={(e) => setPinInput(e.target.value)}
+                required
+              />
+              {pinError && <div style={{ color: 'var(--rose)', fontSize: '0.82rem', fontWeight: 700 }}>{pinError}</div>}
+              <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
+                {lang === 'ar' ? 'فتح الكاشير' : 'Unlock'}
+              </button>
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>{t.pinHint}</div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {showPinModal && (
         <div className="modal-backdrop" onClick={() => setShowPinModal(false)}>

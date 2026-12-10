@@ -8,6 +8,8 @@ import {
   Smartphone,
   Wallet,
   Receipt,
+  PauseCircle,
+  PlayCircle,
 } from 'lucide-react';
 import { Appointment, CatalogItem, Client, ClinicSettings, Invoice, Lang, PaymentMethod, StaffMember } from '../types';
 import { formatMoney, translations } from '../i18n';
@@ -22,6 +24,19 @@ interface CartLine {
   unit_price: number;
   qty: number;
   staff_id: number | null;
+}
+
+interface HeldInvoice {
+  id: string;
+  label: string;
+  createdAt: string;
+  selectedClientId: string;
+  quickClientName: string;
+  quickClientPhone: string;
+  cart: CartLine[];
+  discount: string;
+  discountMode: 'egp' | 'pct';
+  notes: string;
 }
 
 interface PosPageProps {
@@ -53,7 +68,19 @@ export function PosPage({
   const [selectedClientId, setSelectedClientId] = useState<string>('');
   const [quickClientName, setQuickClientName] = useState<string>('');
   const [quickClientPhone, setQuickClientPhone] = useState<string>('');
+  const [clientQuery, setClientQuery] = useState<string>('');
+  const [heldInvoices, setHeldInvoices] = useState<HeldInvoice[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('jbeauty_held_invoices') || '[]');
+    } catch {
+      return [];
+    }
+  });
   const [cart, setCart] = useState<CartLine[]>([]);
+
+  useEffect(() => {
+    localStorage.setItem('jbeauty_held_invoices', JSON.stringify(heldInvoices));
+  }, [heldInvoices]);
   const [discount, setDiscount] = useState<string>('0');
   const [discountMode, setDiscountMode] = useState<'egp' | 'pct'>('egp');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
@@ -136,7 +163,63 @@ export function PosPage({
     : paidInput === ''
     ? total
     : Math.max(0, Number(paidInput) || 0);
-  const remaining = Math.max(0, total - paidNum);
+  const changeDue = !splitMode && paymentMethod === 'cash' && paidNum > total ? paidNum - total : 0;
+  const effectivePaid = Math.min(paidNum, total);
+  const remaining = Math.max(0, total - effectivePaid);
+
+  const matchingClients = useMemo(() => {
+    const q = clientQuery.trim().toLowerCase();
+    if (!q) return [];
+    return clients
+      .filter((c) => c.name.toLowerCase().includes(q) || c.phone.includes(q))
+      .slice(0, 5);
+  }, [clients, clientQuery]);
+
+  const holdCurrentInvoice = () => {
+    if (cart.length === 0) return;
+    const selectedCl = clients.find((c) => String(c.id) === selectedClientId);
+    const label =
+      selectedCl?.name ||
+      quickClientName.trim() ||
+      quickClientPhone.trim() ||
+      (lang === 'ar' ? `فاتورة معلقة #${heldInvoices.length + 1}` : `Held #${heldInvoices.length + 1}`);
+    const entry: HeldInvoice = {
+      id: String(Date.now()),
+      label,
+      createdAt: new Date().toLocaleTimeString(lang === 'ar' ? 'ar-EG' : 'en-US', {
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+      selectedClientId,
+      quickClientName,
+      quickClientPhone,
+      cart,
+      discount,
+      discountMode,
+      notes,
+    };
+    setHeldInvoices((prev) => [entry, ...prev]);
+    setCart([]);
+    setSelectedClientId('');
+    setQuickClientName('');
+    setQuickClientPhone('');
+    setClientQuery('');
+    setDiscount('0');
+    setPaidInput('');
+    setNotes('');
+  };
+
+  const resumeHeldInvoice = (held: HeldInvoice) => {
+    setSelectedClientId(held.selectedClientId);
+    setQuickClientName(held.quickClientName);
+    setQuickClientPhone(held.quickClientPhone);
+    setCart(held.cart);
+    setDiscount(held.discount);
+    setDiscountMode(held.discountMode);
+    setNotes(held.notes);
+    setPaidInput('');
+    setHeldInvoices((prev) => prev.filter((h) => h.id !== held.id));
+  };
 
   const addToCart = (item: CatalogItem) => {
     setError('');
@@ -234,8 +317,8 @@ export function PosPage({
         ? splitLines
             .filter((l) => Number(l.amount) > 0)
             .map((l) => ({ amount: Number(l.amount), method: l.method }))
-        : paidNum > 0
-        ? [{ amount: paidNum, method: paymentMethod }]
+        : effectivePaid > 0
+        ? [{ amount: effectivePaid, method: paymentMethod }]
         : [];
 
       const invoice = await api.createInvoice({
@@ -286,6 +369,25 @@ export function PosPage({
           <h2>{t.nav.pos}</h2>
           <p>{t.brandSub}</p>
         </div>
+        {heldInvoices.length > 0 && (
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+              {lang === 'ar' ? `فواتير معلّقة (${heldInvoices.length}):` : `Held (${heldInvoices.length}):`}
+            </span>
+            {heldInvoices.map((h) => (
+              <button
+                key={h.id}
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => resumeHeldInvoice(h)}
+              >
+                <PlayCircle size={14} color="var(--brand)" />
+                <span>{h.label}</span>
+                <span className="tabular" style={{ opacity: 0.7 }}>({h.cart.length})</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="pos-layout">
@@ -375,15 +477,23 @@ export function PosPage({
 
         {/* Right: Invoice Cart */}
         <div className="card cart-panel">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
             <h3 style={{ fontSize: '1.05rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: 8 }}>
               <Receipt size={18} color="var(--accent)" />
               {t.cartTitle}
             </h3>
-            <button className="btn btn-secondary btn-sm" onClick={() => setShowNewClient(true)}>
-              <UserPlus size={14} />
-              {t.addQuickClient}
-            </button>
+            <div style={{ display: 'flex', gap: 6 }}>
+              {cart.length > 0 && (
+                <button type="button" className="btn btn-secondary btn-sm" onClick={holdCurrentInvoice} title={lang === 'ar' ? 'تعليق الفاتورة مؤقتاً' : 'Hold invoice'}>
+                  <PauseCircle size={14} />
+                  {lang === 'ar' ? 'تعليق' : 'Hold'}
+                </button>
+              )}
+              <button className="btn btn-secondary btn-sm" onClick={() => setShowNewClient(true)}>
+                <UserPlus size={14} />
+                {t.addQuickClient}
+              </button>
+            </div>
           </div>
 
           {linkedAppt && (
@@ -416,36 +526,104 @@ export function PosPage({
 
           <div>
             <label className="form-label">{t.selectClient}</label>
-            <select
-              className="select"
-              value={selectedClientId}
-              onChange={(e) => {
-                setSelectedClientId(e.target.value);
-                setError('');
-              }}
-            >
-              <option value="">{lang === 'ar' ? 'عميل جديد / اكتب بياناته تحت' : 'New client / type below'}</option>
-              {clients.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} — {c.phone}
-                </option>
-              ))}
-            </select>
-
-            {!selectedClientId && (
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 }}>
+            {selectedClientId ? (
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  padding: '8px 11px',
+                  border: '1px solid var(--border-strong)',
+                  borderRadius: 'var(--radius-sm)',
+                  background: 'var(--brand-soft)',
+                  fontSize: '0.86rem',
+                }}
+              >
+                <div>
+                  <strong>{clients.find((c) => String(c.id) === selectedClientId)?.name}</strong>{' '}
+                  <span className="tabular" style={{ color: 'var(--text-muted)' }}>
+                    ({clients.find((c) => String(c.id) === selectedClientId)?.phone})
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="qty-btn"
+                  onClick={() => {
+                    setSelectedClientId('');
+                    setClientQuery('');
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+            ) : (
+              <div style={{ position: 'relative' }}>
                 <input
                   className="input"
-                  placeholder={lang === 'ar' ? 'اسم العميل' : 'Client name'}
-                  value={quickClientName}
-                  onChange={(e) => setQuickClientName(e.target.value)}
+                  placeholder={lang === 'ar' ? 'ابحث عن عميل بالاسم أو الموبايل...' : 'Search client by name or phone...'}
+                  value={clientQuery}
+                  onChange={(e) => setClientQuery(e.target.value)}
                 />
-                <input
-                  className="input tabular"
-                  placeholder={lang === 'ar' ? 'رقم الموبايل (يُحفظ تلقائياً)' : 'Phone (auto-saved)'}
-                  value={quickClientPhone}
-                  onChange={(e) => setQuickClientPhone(e.target.value)}
-                />
+                {matchingClients.length > 0 && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: '100%',
+                      left: 0,
+                      right: 0,
+                      background: '#fff',
+                      border: '1px solid var(--border-strong)',
+                      borderRadius: 'var(--radius-sm)',
+                      zIndex: 20,
+                      marginTop: 4,
+                      boxShadow: '0 8px 20px rgba(0,0,0,0.08)',
+                    }}
+                  >
+                    {matchingClients.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedClientId(String(c.id));
+                          setClientQuery('');
+                          setQuickClientName('');
+                          setQuickClientPhone('');
+                          setError('');
+                        }}
+                        style={{
+                          width: '100%',
+                          textAlign: 'start',
+                          padding: '8px 11px',
+                          border: 'none',
+                          borderBottom: '1px solid var(--border)',
+                          background: 'transparent',
+                          cursor: 'pointer',
+                          fontFamily: 'inherit',
+                          fontSize: '0.84rem',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                        }}
+                      >
+                        <strong>{c.name}</strong>
+                        <span className="tabular" style={{ color: 'var(--text-muted)' }}>{c.phone}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 }}>
+                  <input
+                    className="input"
+                    placeholder={lang === 'ar' ? 'أو اسم عميل جديد' : 'Or new client name'}
+                    value={quickClientName}
+                    onChange={(e) => setQuickClientName(e.target.value)}
+                  />
+                  <input
+                    className="input tabular"
+                    placeholder={lang === 'ar' ? 'رقم الموبايل (يُحفظ تلقائياً)' : 'Phone (auto-saved)'}
+                    value={quickClientPhone}
+                    onChange={(e) => setQuickClientPhone(e.target.value)}
+                  />
+                </div>
               </div>
             )}
           </div>
@@ -625,7 +803,13 @@ export function PosPage({
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8, alignItems: 'end' }}>
                   <div>
-                    <label className="form-label">{t.paidAmount}</label>
+                    <label className="form-label">
+                      {paymentMethod === 'cash'
+                        ? lang === 'ar'
+                          ? 'المبلغ المستلم (كاش)'
+                          : 'Cash Received'
+                        : t.paidAmount}
+                    </label>
                     <input
                       type="number"
                       min={0}
@@ -644,6 +828,40 @@ export function PosPage({
                     {t.payFull}
                   </button>
                 </div>
+
+                {paymentMethod === 'cash' && total > 0 && (
+                  <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                    {[100, 200, 500, 1000, 2000].map((amt) => (
+                      <button
+                        key={amt}
+                        type="button"
+                        className="btn btn-secondary btn-sm tabular"
+                        style={{ padding: '4px 8px', fontSize: '0.74rem' }}
+                        onClick={() => setPaidInput(String((Number(paidInput) || 0) + amt))}
+                      >
+                        +{amt}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {changeDue > 0 && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      fontSize: '0.86rem',
+                      fontWeight: 800,
+                      color: 'var(--emerald)',
+                      background: 'var(--emerald-soft)',
+                      padding: '8px 11px',
+                      borderRadius: 7,
+                    }}
+                  >
+                    <span>{lang === 'ar' ? 'الباقي للعميل (Change)' : 'Change Due'}</span>
+                    <span className="tabular">{formatMoney(changeDue, lang)}</span>
+                  </div>
+                )}
               </>
             ) : (
               <div style={{ display: 'grid', gap: 8 }}>
