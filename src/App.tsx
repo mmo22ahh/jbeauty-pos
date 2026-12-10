@@ -1,0 +1,308 @@
+import { useEffect, useState } from 'react';
+import {
+  Appointment,
+  CatalogItem,
+  Client,
+  ClinicSettings,
+  Invoice,
+  Lang,
+  Shift,
+  StaffMember,
+  UserRole,
+} from './types';
+import { api } from './api';
+import { translations } from './i18n';
+import { PageKey, Sidebar } from './components/Sidebar';
+import { ReceiptModal } from './components/ReceiptModal';
+import { PosPage } from './pages/PosPage';
+import { AppointmentsPage } from './pages/AppointmentsPage';
+import { DashboardPage } from './pages/DashboardPage';
+import { PackagesPage } from './pages/PackagesPage';
+import { ClientsPage } from './pages/ClientsPage';
+import { StaffPage } from './pages/StaffPage';
+import { InventoryPage } from './pages/InventoryPage';
+import { ShiftsPage } from './pages/ShiftsPage';
+import { SettingsCatalogPage } from './pages/SettingsCatalogPage';
+import { PublicBookingPage } from './pages/PublicBookingPage';
+
+export function App() {
+  const [lang, setLang] = useState<Lang>('ar');
+  const [page, setPage] = useState<PageKey>('pos');
+  const [clientsTab, setClientsTab] = useState<'clients' | 'packages'>('clients');
+  const [ledgerTab, setLedgerTab] = useState<'shifts' | 'reports'>('shifts');
+  const [adminTab, setAdminTab] = useState<'catalog' | 'inventory' | 'staff'>('catalog');
+  const [role, setRole] = useState<UserRole>('admin');
+  const [shift, setShift] = useState<Shift | null>(null);
+  const [settings, setSettings] = useState<ClinicSettings | null>(null);
+  const [catalog, setCatalog] = useState<CatalogItem[]>([]);
+  const [staff, setStaff] = useState<StaffMember[]>([]);
+  const [clients, setClients] = useState<Client[]>([]);
+  const [lowStockCount, setLowStockCount] = useState(0);
+  const [pendingBookingsCount, setPendingBookingsCount] = useState(0);
+  const [receiptInvoice, setReceiptInvoice] = useState<Invoice | null>(null);
+  const [prefillAppointment, setPrefillAppointment] = useState<Appointment | null>(null);
+
+  // PIN Switch Modal
+  const [showPinModal, setShowPinModal] = useState(false);
+  const [pinInput, setPinInput] = useState('');
+  const [pinError, setPinError] = useState('');
+
+  // PWA Install Prompt
+  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
+
+  const isPublicBookingRoute = window.location.pathname.startsWith('/book');
+  const t = translations[lang];
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  }, [lang]);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      e.preventDefault();
+      setDeferredPrompt(e);
+    };
+    window.addEventListener('beforeinstallprompt', handler);
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+
+  const loadBootstrap = async () => {
+    const data = await api.getBootstrap();
+    setShift(data.shift);
+    setSettings(data.settings || null);
+    setCatalog(data.catalog);
+    setStaff(data.staff);
+    setClients(data.clients);
+    setLowStockCount(data.lowStockCount || 0);
+    setPendingBookingsCount(data.pendingBookingsCount || 0);
+  };
+
+  useEffect(() => {
+    if (!isPublicBookingRoute) {
+      loadBootstrap();
+    }
+  }, [isPublicBookingRoute]);
+
+  const toggleLang = () => setLang((prev) => (prev === 'ar' ? 'en' : 'ar'));
+
+  const handleInstallPwa = async () => {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    await deferredPrompt.userChoice;
+    setDeferredPrompt(null);
+  };
+
+  const handleVerifyPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPinError('');
+    try {
+      const res = await api.verifyPin(pinInput);
+      setRole(res.role);
+      if (res.role === 'cashier' && page === 'settings') {
+        setPage('pos');
+      }
+      setShowPinModal(false);
+      setPinInput('');
+    } catch {
+      setPinError(t.invalidPin);
+    }
+  };
+
+  if (isPublicBookingRoute) {
+    return <PublicBookingPage lang={lang} onToggleLang={toggleLang} />;
+  }
+
+  const handleSendToPos = (appt: Appointment) => {
+    setPrefillAppointment(appt);
+    setPage('pos');
+  };
+
+  return (
+    <div className="app-shell">
+      <Sidebar
+        activePage={page}
+        onNavigate={setPage}
+        lang={lang}
+        onToggleLang={toggleLang}
+        shift={shift}
+        settings={settings}
+        role={role}
+        onOpenPinModal={() => {
+          setPinInput('');
+          setPinError('');
+          setShowPinModal(true);
+        }}
+        canInstallPwa={!!deferredPrompt}
+        onInstallPwa={handleInstallPwa}
+        lowStockCount={lowStockCount}
+        pendingBookingsCount={pendingBookingsCount}
+      />
+
+      <main className="main-content">
+        {page === 'pos' && (
+          <PosPage
+            lang={lang}
+            settings={settings}
+            catalog={catalog}
+            staff={staff}
+            clients={clients}
+            prefillAppointment={prefillAppointment}
+            onClearPrefill={() => setPrefillAppointment(null)}
+            onRefreshBootstrap={loadBootstrap}
+            onInvoiceCreated={(inv) => setReceiptInvoice(inv)}
+          />
+        )}
+
+        {page === 'appointments' && (
+          <AppointmentsPage
+            lang={lang}
+            catalog={catalog}
+            staff={staff}
+            clients={clients}
+            onRefreshBootstrap={loadBootstrap}
+            onSendToPos={handleSendToPos}
+          />
+        )}
+
+        {page === 'clients' && (
+          <div>
+            <div className="pills" style={{ marginBottom: 14 }}>
+              <button
+                className={`pill ${clientsTab === 'clients' ? 'active' : ''}`}
+                onClick={() => setClientsTab('clients')}
+              >
+                {lang === 'ar' ? 'ملفات العملاء والمديونيات' : 'Clients & Balances'}
+              </button>
+              <button
+                className={`pill ${clientsTab === 'packages' ? 'active' : ''}`}
+                onClick={() => setClientsTab('packages')}
+              >
+                {lang === 'ar' ? 'باقات الجلسات النشطة' : 'Session Packages'}
+              </button>
+            </div>
+            {clientsTab === 'clients' ? (
+              <ClientsPage
+                lang={lang}
+                onRefreshBootstrap={loadBootstrap}
+                onViewInvoice={(inv) => setReceiptInvoice(inv)}
+              />
+            ) : (
+              <PackagesPage lang={lang} staff={staff} onRefreshBootstrap={loadBootstrap} />
+            )}
+          </div>
+        )}
+
+        {page === 'shifts' && (
+          <div>
+            <div className="pills" style={{ marginBottom: 14 }}>
+              <button
+                className={`pill ${ledgerTab === 'shifts' ? 'active' : ''}`}
+                onClick={() => setLedgerTab('shifts')}
+              >
+                {lang === 'ar' ? 'الوردية والدرج والمصروفات' : 'Shift Drawer & Expenses'}
+              </button>
+              <button
+                className={`pill ${ledgerTab === 'reports' ? 'active' : ''}`}
+                onClick={() => setLedgerTab('reports')}
+              >
+                {lang === 'ar' ? 'ملخص المبيعات والفواتير' : 'Sales & Invoices Summary'}
+              </button>
+            </div>
+            {ledgerTab === 'shifts' ? (
+              <ShiftsPage lang={lang} onRefreshBootstrap={loadBootstrap} />
+            ) : (
+              <DashboardPage lang={lang} onViewInvoice={(inv) => setReceiptInvoice(inv)} />
+            )}
+          </div>
+        )}
+
+        {page === 'settings' && role === 'admin' && (
+          <div>
+            <div className="pills" style={{ marginBottom: 14 }}>
+              <button
+                className={`pill ${adminTab === 'catalog' ? 'active' : ''}`}
+                onClick={() => setAdminTab('catalog')}
+              >
+                {lang === 'ar' ? 'الخدمات والأسعار والإعدادات' : 'Services, Prices & Settings'}
+              </button>
+              <button
+                className={`pill ${adminTab === 'inventory' ? 'active' : ''}`}
+                onClick={() => setAdminTab('inventory')}
+              >
+                {lang === 'ar' ? 'المخزون والمستهلكات' : 'Inventory & Supplies'}
+                {lowStockCount > 0 ? ` (${lowStockCount})` : ''}
+              </button>
+              <button
+                className={`pill ${adminTab === 'staff' ? 'active' : ''}`}
+                onClick={() => setAdminTab('staff')}
+              >
+                {lang === 'ar' ? 'الدكتورة والطاقم' : 'Doctor & Staff'}
+              </button>
+            </div>
+            {adminTab === 'catalog' && (
+              <SettingsCatalogPage
+                lang={lang}
+                settings={settings}
+                catalog={catalog}
+                onRefreshBootstrap={loadBootstrap}
+              />
+            )}
+            {adminTab === 'inventory' && (
+              <InventoryPage lang={lang} onRefreshBootstrap={loadBootstrap} />
+            )}
+            {adminTab === 'staff' && (
+              <StaffPage lang={lang} onRefreshBootstrap={loadBootstrap} />
+            )}
+          </div>
+        )}
+      </main>
+
+      <ReceiptModal
+        invoice={receiptInvoice}
+        lang={lang}
+        settings={settings}
+        role={role}
+        onUpdated={(updated) => {
+          setReceiptInvoice(updated);
+          loadBootstrap();
+        }}
+        onClose={() => setReceiptInvoice(null)}
+      />
+
+      {showPinModal && (
+        <div className="modal-backdrop" onClick={() => setShowPinModal(false)}>
+          <div className="modal-card" style={{ maxWidth: 340 }} onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ fontWeight: 800, marginBottom: 4 }}>{t.switchRole}</h3>
+            <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: 14 }}>{t.pinHint}</p>
+            <form className="form-grid" onSubmit={handleVerifyPin}>
+              <div>
+                <label className="form-label">{t.enterPin}</label>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  className="input tabular"
+                  style={{ fontSize: '1.15rem', letterSpacing: 4, textAlign: 'center' }}
+                  autoFocus
+                  value={pinInput}
+                  onChange={(e) => setPinInput(e.target.value)}
+                  required
+                />
+              </div>
+              {pinError && <div style={{ color: 'var(--rose)', fontSize: '0.82rem', fontWeight: 700 }}>{pinError}</div>}
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button type="button" className="btn btn-secondary" onClick={() => setShowPinModal(false)}>
+                  {t.cancel}
+                </button>
+                <button type="submit" className="btn btn-primary">
+                  {t.save}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+export default App;

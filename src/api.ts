@@ -1,0 +1,86 @@
+const BASE = '/api';
+
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    headers: { 'Content-Type': 'application/json' },
+    ...options,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: res.statusText }));
+    throw new Error(err.error || 'Request failed');
+  }
+  return res.json();
+}
+
+export const api = {
+  getBootstrap: () => request<any>('/bootstrap'),
+  getDashboard: () => request<any>('/dashboard'),
+
+  // Clients
+  getClients: (q = '') => request<any[]>(`/clients${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+  createClient: (body: any) => request<any>('/clients', { method: 'POST', body: JSON.stringify(body) }),
+  getClientDetails: (id: number) => request<any>(`/clients/${id}/details`),
+
+  // Settings & PIN Auth
+  getSettings: () => request<any>('/settings'),
+  updateSettings: (body: any) => request<any>('/settings', { method: 'PUT', body: JSON.stringify(body) }),
+  verifyPin: (pin: string) => request<any>('/auth/verify-pin', { method: 'POST', body: JSON.stringify({ pin }) }),
+
+  // Catalog
+  getCatalog: () => request<any[]>('/catalog'),
+  createCatalogItem: (body: any) => request<any>('/catalog', { method: 'POST', body: JSON.stringify(body) }),
+  updateCatalogItem: (id: number, body: any) =>
+    request<any>(`/catalog/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  deleteCatalogItem: (id: number) =>
+    request<any>(`/catalog/${id}`, { method: 'DELETE' }),
+
+  // Invoices
+  getInvoices: () => request<any[]>('/invoices'),
+  getInvoice: (id: number) => request<any>(`/invoices/${id}`),
+  createInvoice: (body: any) => request<any>('/invoices', { method: 'POST', body: JSON.stringify(body) }),
+  addInvoicePayment: (id: number, body: any) =>
+    request<any>(`/invoices/${id}/payments`, { method: 'POST', body: JSON.stringify(body) }),
+  refundInvoice: (id: number, reason: string) =>
+    request<any>(`/invoices/${id}/refund`, { method: 'POST', body: JSON.stringify({ reason }) }),
+
+  // Packages
+  getPackages: () => request<any[]>('/packages'),
+  redeemSession: (id: number, body: any) =>
+    request<any>(`/packages/${id}/redeem`, { method: 'POST', body: JSON.stringify(body) }),
+
+  // Staff
+  getStaff: () => request<any[]>('/staff'),
+  createStaff: (body: any) => request<any>('/staff', { method: 'POST', body: JSON.stringify(body) }),
+  updateStaff: (id: number, body: any) =>
+    request<any>(`/staff/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  deleteStaff: (id: number) => request<any>(`/staff/${id}`, { method: 'DELETE' }),
+
+  // Inventory
+  getInventory: () => request<any[]>('/inventory'),
+  createInventoryItem: (body: any) =>
+    request<any>('/inventory', { method: 'POST', body: JSON.stringify(body) }),
+  updateInventoryItem: (id: number, body: any) =>
+    request<any>(`/inventory/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  deleteInventoryItem: (id: number) => request<any>(`/inventory/${id}`, { method: 'DELETE' }),
+  adjustInventory: (id: number, delta: number) =>
+    request<any>(`/inventory/${id}/adjust`, { method: 'POST', body: JSON.stringify({ delta }) }),
+
+  // Shifts & Expenses
+  getShifts: () => request<any>('/shifts'),
+  openShift: (body: any) => request<any>('/shifts/open', { method: 'POST', body: JSON.stringify(body) }),
+  closeShift: (id: number, body: any) =>
+    request<any>(`/shifts/${id}/close`, { method: 'POST', body: JSON.stringify(body) }),
+  createExpense: (body: any) => request<any>('/expenses', { method: 'POST', body: JSON.stringify(body) }),
+
+  // Appointments & Online Booking
+  getPublicBookingInfo: (date: string) =>
+    request<any>(`/public/booking-info?date=${encodeURIComponent(date)}`),
+  createPublicBooking: (body: any) =>
+    request<any>('/public/bookings', { method: 'POST', body: JSON.stringify(body) }),
+  getAppointments: (status = 'all') =>
+    request<any[]>(`/appointments?status=${encodeURIComponent(status)}`),
+  createAppointment: (body: any) =>
+    request<any>('/appointments', { method: 'POST', body: JSON.stringify(body) }),
+  updateAppointmentStatus: (id: number, status: string) =>
+    request<any>(`/appointments/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+};

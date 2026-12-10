@@ -1,0 +1,189 @@
+import { useEffect, useState } from 'react';
+import { Plus, Minus, PackagePlus } from 'lucide-react';
+import { InventoryItem, Lang } from '../types';
+import { translations } from '../i18n';
+import { api } from '../api';
+
+interface InventoryPageProps {
+  lang: Lang;
+  onRefreshBootstrap: () => Promise<void>;
+}
+
+export function InventoryPage({ lang, onRefreshBootstrap }: InventoryPageProps) {
+  const t = translations[lang];
+  const [items, setItems] = useState<InventoryItem[]>([]);
+  const [filter, setFilter] = useState<'all' | 'consumable' | 'retail'>('all');
+  const [showAdd, setShowAdd] = useState(false);
+
+  const [itemType, setItemType] = useState<'consumable' | 'retail'>('consumable');
+  const [nameAr, setNameAr] = useState('');
+  const [nameEn, setNameEn] = useState('');
+  const [sku, setSku] = useState('');
+  const [stockQty, setStockQty] = useState('20');
+  const [minStock, setMinStock] = useState('5');
+  const [expiry, setExpiry] = useState('');
+
+  const load = async () => {
+    setItems(await api.getInventory());
+  };
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  const adjust = async (id: number, delta: number) => {
+    await api.adjustInventory(id, delta);
+    await load();
+    await onRefreshBootstrap();
+  };
+
+  const handleAdd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await api.createInventoryItem({
+      item_type: itemType,
+      name_ar: nameAr,
+      name_en: nameEn,
+      sku,
+      stock_qty: Number(stockQty),
+      min_stock: Number(minStock),
+      expiry_date: expiry,
+    });
+    setShowAdd(false);
+    setNameAr('');
+    setNameEn('');
+    setSku('');
+    await load();
+    await onRefreshBootstrap();
+  };
+
+  const visible = items.filter((i) => filter === 'all' || i.item_type === filter);
+
+  return (
+    <div>
+      <div className="page-header">
+        <div>
+          <h2>{t.inventoryTitle}</h2>
+          <p>{t.inventorySub}</p>
+        </div>
+        <button className="btn btn-primary" onClick={() => setShowAdd(true)}>
+          <PackagePlus size={16} />
+          {t.addInventory}
+        </button>
+      </div>
+
+      <div className="card">
+        <div className="pills" style={{ marginBottom: 14 }}>
+          <button className={`pill ${filter === 'all' ? 'active' : ''}`} onClick={() => setFilter('all')}>
+            {t.all}
+          </button>
+          <button className={`pill ${filter === 'consumable' ? 'active' : ''}`} onClick={() => setFilter('consumable')}>
+            {t.consumables}
+          </button>
+          <button className={`pill ${filter === 'retail' ? 'active' : ''}`} onClick={() => setFilter('retail')}>
+            {t.retail}
+          </button>
+        </div>
+
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>{t.item}</th>
+                <th>{t.sku}</th>
+                <th>{t.stock}</th>
+                <th>{t.minStock}</th>
+                <th>{t.expiry}</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((item) => {
+                const isLow = item.stock_qty <= item.min_stock;
+                return (
+                  <tr key={item.id}>
+                    <td>
+                      <div style={{ fontWeight: 700 }}>{lang === 'ar' ? item.name_ar : item.name_en}</div>
+                      <span className={`catalog-tag ${item.item_type === 'consumable' ? 'tag-service' : 'tag-product'}`} style={{ marginTop: 4 }}>
+                        {item.item_type === 'consumable' ? t.consumables : t.retail}
+                      </span>
+                    </td>
+                    <td className="tabular" style={{ color: 'var(--text-muted)' }}>{item.sku || '—'}</td>
+                    <td>
+                      <span className={`badge ${isLow ? 'badge-unpaid' : 'badge-paid'} tabular`}>
+                        {item.stock_qty} {lang === 'ar' ? item.unit_ar : item.unit_en} •{' '}
+                        {isLow ? t.lowStockBadge : t.inStockBadge}
+                      </span>
+                    </td>
+                    <td className="tabular">{item.min_stock}</td>
+                    <td className="tabular">{item.expiry_date || '—'}</td>
+                    <td style={{ textAlign: 'end' }}>
+                      <div style={{ display: 'inline-flex', gap: 6 }}>
+                        <button className="btn btn-secondary btn-sm" onClick={() => adjust(item.id, -1)}>
+                          <Minus size={14} />
+                        </button>
+                        <button className="btn btn-emerald btn-sm" onClick={() => adjust(item.id, 5)}>
+                          <Plus size={14} /> 5
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {showAdd && (
+        <div className="modal-backdrop" onClick={() => setShowAdd(false)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ marginBottom: 14, fontWeight: 800 }}>{t.addInventory}</h3>
+            <form className="form-grid" onSubmit={handleAdd}>
+              <div>
+                <label className="form-label">Type</label>
+                <select className="select" value={itemType} onChange={(e) => setItemType(e.target.value as any)}>
+                  <option value="consumable">{t.consumables}</option>
+                  <option value="retail">{t.retail}</option>
+                </select>
+              </div>
+              <div>
+                <label className="form-label">{t.nameAr}</label>
+                <input className="input" required value={nameAr} onChange={(e) => setNameAr(e.target.value)} />
+              </div>
+              <div>
+                <label className="form-label">{t.nameEn}</label>
+                <input className="input" required value={nameEn} onChange={(e) => setNameEn(e.target.value)} />
+              </div>
+              <div>
+                <label className="form-label">{t.sku}</label>
+                <input className="input" value={sku} onChange={(e) => setSku(e.target.value)} />
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div>
+                  <label className="form-label">{t.stock}</label>
+                  <input type="number" className="input tabular" value={stockQty} onChange={(e) => setStockQty(e.target.value)} />
+                </div>
+                <div>
+                  <label className="form-label">{t.minStock}</label>
+                  <input type="number" className="input tabular" value={minStock} onChange={(e) => setMinStock(e.target.value)} />
+                </div>
+              </div>
+              <div>
+                <label className="form-label">{t.expiry}</label>
+                <input type="date" className="input" value={expiry} onChange={(e) => setExpiry(e.target.value)} />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+                <button type="button" className="btn btn-secondary" onClick={() => setShowAdd(false)}>
+                  {t.cancel}
+                </button>
+                <button type="submit" className="btn btn-primary">
+                  {t.save}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

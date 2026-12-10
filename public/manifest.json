@@ -1,0 +1,17 @@
+{
+  "name": "jBeauty Clinic POS",
+  "short_name": "jBeauty",
+  "description": "Non-Surgical Aesthetics Clinic POS, Online Booking, Packages & Inventory",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fdf6f8",
+  "theme_color": "#f4c9d6",
+  "icons": [
+    {
+      "src": "/icon-jbeauty.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,418 @@
+import { useEffect, useState } from 'react';
+import { Settings, PlusCircle, Pencil, Trash2, CheckCircle2, Sparkles, Layers, ShoppingBag } from 'lucide-react';
+import { CatalogItem, ClinicSettings, InventoryItem, Lang } from '../types';
+import { formatMoney, translations } from '../i18n';
+import { api } from '../api';
+
+interface SettingsCatalogPageProps {
+  lang: Lang;
+  settings: ClinicSettings | null;
+  catalog: CatalogItem[];
+  onRefreshBootstrap: () => Promise<void>;
+}
+
+export function SettingsCatalogPage({
+  lang,
+  settings,
+  catalog,
+  onRefreshBootstrap,
+}: SettingsCatalogPageProps) {
+  const t = translations[lang];
+  const [tab, setTab] = useState<'catalog' | 'profile'>('catalog');
+  const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [savedMsg, setSavedMsg] = useState('');
+
+  // Clinic profile form
+  const [form, setForm] = useState<ClinicSettings>(
+    settings || {
+      clinic_name: 'jBeauty',
+      tagline_ar: 'عيادة التجميل اللا جراحي والعناية بالبشرة',
+      tagline_en: 'Non-Surgical Aesthetics & Skincare Clinic',
+      phone: '01000000000',
+      address_ar: 'القاهرة - مدينة نصر',
+      address_en: 'Nasr City, Cairo',
+      receipt_footer_ar: 'شكراً لزيارتكم عيادة jBeauty للتجميل اللا جراحي',
+      receipt_footer_en: 'Thank you for visiting jBeauty Aesthetics Clinic',
+      tax_rate: 0,
+      open_hour: 12,
+      close_hour: 21,
+      admin_pin: '1234',
+      cashier_pin: '0000',
+    }
+  );
+
+  useEffect(() => {
+    if (settings) setForm(settings);
+    api.getInventory().then(setInventory);
+  }, [settings]);
+
+  // Catalog Add/Edit Modal
+  const [editingItem, setEditingItem] = useState<CatalogItem | null>(null);
+  const [showModal, setShowModal] = useState(false);
+  const [cType, setCType] = useState<'service' | 'package' | 'product'>('service');
+  const [catAr, setCatAr] = useState('العناية بالبشرة');
+  const [catEn, setCatEn] = useState('Skin Rejuvenation');
+  const [nameAr, setNameAr] = useState('');
+  const [nameEn, setNameEn] = useState('');
+  const [price, setPrice] = useState('1000');
+  const [sessionsCount, setSessionsCount] = useState('1');
+  const [invId, setInvId] = useState('');
+  const [consumableQty, setConsumableQty] = useState('0');
+
+  const openAddModal = () => {
+    setEditingItem(null);
+    setCType('service');
+    setCatAr('العناية بالبشرة');
+    setCatEn('Skin Rejuvenation');
+    setNameAr('');
+    setNameEn('');
+    setPrice('1000');
+    setSessionsCount('1');
+    setInvId('');
+    setConsumableQty('0');
+    setShowModal(true);
+  };
+
+  const openEditModal = (item: CatalogItem) => {
+    setEditingItem(item);
+    setCType(item.type);
+    setCatAr(item.category_ar);
+    setCatEn(item.category_en);
+    setNameAr(item.name_ar);
+    setNameEn(item.name_en);
+    setPrice(String(item.price));
+    setSessionsCount(String(item.sessions_count || 1));
+    setInvId(item.inventory_item_id ? String(item.inventory_item_id) : '');
+    setConsumableQty(String(item.consumable_qty || 0));
+    setShowModal(true);
+  };
+
+  const handleSaveCatalog = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const payload = {
+      type: cType,
+      category_ar: catAr,
+      category_en: catEn,
+      name_ar: nameAr,
+      name_en: nameEn,
+      price: Number(price),
+      sessions_count: cType === 'package' ? Math.max(1, Number(sessionsCount)) : 1,
+      inventory_item_id: invId ? Number(invId) : null,
+      consumable_qty: invId ? Math.max(0, Number(consumableQty) || 1) : 0,
+    };
+
+    if (editingItem) {
+      await api.updateCatalogItem(editingItem.id, payload);
+    } else {
+      await api.createCatalogItem(payload);
+    }
+    setShowModal(false);
+    await onRefreshBootstrap();
+  };
+
+  const handleDeleteCatalog = async (id: number) => {
+    if (!window.confirm(lang === 'ar' ? 'هل تريد حذف هذا البند من الكتالوج؟' : 'Remove this item from catalog?')) {
+      return;
+    }
+    await api.deleteCatalogItem(id);
+    await onRefreshBootstrap();
+  };
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await api.updateSettings(form);
+    await onRefreshBootstrap();
+    setSavedMsg(t.savedSuccess);
+    setTimeout(() => setSavedMsg(''), 2500);
+  };
+
+  return (
+    <div>
+      <div className="page-header">
+        <div>
+          <h2>{t.settingsTitle}</h2>
+          <p>{t.settingsSub}</p>
+        </div>
+        {tab === 'catalog' && (
+          <button className="btn btn-primary" onClick={openAddModal}>
+            <PlusCircle size={16} />
+            {t.addCatalogItem}
+          </button>
+        )}
+      </div>
+
+      <div className="pills" style={{ marginBottom: 16 }}>
+        <button className={`pill ${tab === 'catalog' ? 'active' : ''}`} onClick={() => setTab('catalog')}>
+          {t.catalogManagerTab}
+        </button>
+        <button className={`pill ${tab === 'profile' ? 'active' : ''}`} onClick={() => setTab('profile')}>
+          {t.clinicProfileTab}
+        </button>
+      </div>
+
+      {tab === 'catalog' ? (
+        <div className="card">
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>{t.item}</th>
+                  <th>Type</th>
+                  <th>{t.price}</th>
+                  <th>{t.sessions}</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {catalog.map((item) => (
+                  <tr key={item.id}>
+                    <td>
+                      <div style={{ fontWeight: 700 }}>{item.name_ar}</div>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                        {item.name_en} • {lang === 'ar' ? item.category_ar : item.category_en}
+                      </div>
+                    </td>
+                    <td>
+                      <span className={`catalog-tag tag-${item.type}`}>
+                        {item.type === 'service' && <Sparkles size={12} />}
+                        {item.type === 'package' && <Layers size={12} />}
+                        {item.type === 'product' && <ShoppingBag size={12} />}
+                        {item.type === 'service' ? t.services : item.type === 'package' ? t.packages : t.products}
+                      </span>
+                    </td>
+                    <td className="tabular" style={{ fontWeight: 800, color: 'var(--accent)' }}>
+                      {formatMoney(item.price, lang)}
+                    </td>
+                    <td className="tabular">{item.sessions_count}</td>
+                    <td style={{ textAlign: 'end' }}>
+                      <div style={{ display: 'inline-flex', gap: 6 }}>
+                        <button className="btn btn-secondary btn-sm" onClick={() => openEditModal(item)}>
+                          <Pencil size={14} />
+                          {t.edit}
+                        </button>
+                        <button className="btn btn-danger btn-sm" onClick={() => handleDeleteCatalog(item.id)}>
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <div className="card" style={{ maxWidth: 760 }}>
+          <form className="form-grid" onSubmit={handleSaveSettings}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+              <div>
+                <label className="form-label">{t.clinicNameLabel}</label>
+                <input
+                  className="input"
+                  value={form.clinic_name}
+                  onChange={(e) => setForm({ ...form, clinic_name: e.target.value })}
+                  required
+                />
+              </div>
+              <div>
+                <label className="form-label">{t.clinicPhoneLabel}</label>
+                <input
+                  className="input tabular"
+                  value={form.phone}
+                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                />
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+              <div>
+                <label className="form-label">{t.addressAr}</label>
+                <input
+                  className="input"
+                  value={form.address_ar}
+                  onChange={(e) => setForm({ ...form, address_ar: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="form-label">{t.addressEn}</label>
+                <input
+                  className="input"
+                  value={form.address_en}
+                  onChange={(e) => setForm({ ...form, address_en: e.target.value })}
+                />
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+              <div>
+                <label className="form-label">{t.footerAr}</label>
+                <input
+                  className="input"
+                  value={form.receipt_footer_ar}
+                  onChange={(e) => setForm({ ...form, receipt_footer_ar: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="form-label">{t.footerEn}</label>
+                <input
+                  className="input"
+                  value={form.receipt_footer_en}
+                  onChange={(e) => setForm({ ...form, receipt_footer_en: e.target.value })}
+                />
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12 }}>
+              <div>
+                <label className="form-label">{t.taxRateLabel}</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={50}
+                  step="0.5"
+                  className="input tabular"
+                  value={form.tax_rate}
+                  onChange={(e) => setForm({ ...form, tax_rate: Number(e.target.value) })}
+                />
+              </div>
+              <div>
+                <label className="form-label">{t.openHourLabel}</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={23}
+                  className="input tabular"
+                  value={form.open_hour}
+                  onChange={(e) => setForm({ ...form, open_hour: Number(e.target.value) })}
+                />
+              </div>
+              <div>
+                <label className="form-label">{t.closeHourLabel}</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={23}
+                  className="input tabular"
+                  value={form.close_hour}
+                  onChange={(e) => setForm({ ...form, close_hour: Number(e.target.value) })}
+                />
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, paddingTop: 6, borderTop: '1px solid var(--border)' }}>
+              <div>
+                <label className="form-label">{t.adminPinLabel}</label>
+                <input
+                  className="input tabular"
+                  value={form.admin_pin}
+                  onChange={(e) => setForm({ ...form, admin_pin: e.target.value })}
+                  required
+                />
+              </div>
+              <div>
+                <label className="form-label">{t.cashierPinLabel}</label>
+                <input
+                  className="input tabular"
+                  value={form.cashier_pin}
+                  onChange={(e) => setForm({ ...form, cashier_pin: e.target.value })}
+                  required
+                />
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 6 }}>
+              <button type="submit" className="btn btn-primary">
+                <Settings size={16} />
+                {t.save}
+              </button>
+              {savedMsg && (
+                <span style={{ color: 'var(--emerald)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.88rem' }}>
+                  <CheckCircle2 size={16} />
+                  {savedMsg}
+                </span>
+              )}
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Add / Edit Catalog Item Modal */}
+      {showModal && (
+        <div className="modal-backdrop" onClick={() => setShowModal(false)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ marginBottom: 14, fontWeight: 800 }}>
+              {editingItem ? t.edit : t.addCatalogItem}
+            </h3>
+            <form className="form-grid" onSubmit={handleSaveCatalog}>
+              <div>
+                <label className="form-label">Type</label>
+                <select className="select" value={cType} onChange={(e) => setCType(e.target.value as any)}>
+                  <option value="service">{t.services}</option>
+                  <option value="package">{t.packages}</option>
+                  <option value="product">{t.products}</option>
+                </select>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div>
+                  <label className="form-label">{t.nameAr}</label>
+                  <input className="input" required value={nameAr} onChange={(e) => setNameAr(e.target.value)} />
+                </div>
+                <div>
+                  <label className="form-label">{t.nameEn}</label>
+                  <input className="input" required value={nameEn} onChange={(e) => setNameEn(e.target.value)} />
+                </div>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div>
+                  <label className="form-label">القسم (عربي)</label>
+                  <input className="input" required value={catAr} onChange={(e) => setCatAr(e.target.value)} />
+                </div>
+                <div>
+                  <label className="form-label">Category (EN)</label>
+                  <input className="input" required value={catEn} onChange={(e) => setCatEn(e.target.value)} />
+                </div>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div>
+                  <label className="form-label">{t.price} ({t.currency})</label>
+                  <input type="number" min={0} className="input tabular" required value={price} onChange={(e) => setPrice(e.target.value)} />
+                </div>
+                {cType === 'package' && (
+                  <div>
+                    <label className="form-label">{t.sessions}</label>
+                    <input type="number" min={1} className="input tabular" value={sessionsCount} onChange={(e) => setSessionsCount(e.target.value)} />
+                  </div>
+                )}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 10 }}>
+                <div>
+                  <label className="form-label">{t.consumables} / {t.retail}</label>
+                  <select className="select" value={invId} onChange={(e) => setInvId(e.target.value)}>
+                    <option value="">—</option>
+                    {inventory.map((inv) => (
+                      <option key={inv.id} value={inv.id}>
+                        {lang === 'ar' ? inv.name_ar : inv.name_en}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="form-label">{t.qty}</label>
+                  <input type="number" min={0} className="input tabular" value={consumableQty} onChange={(e) => setConsumableQty(e.target.value)} />
+                </div>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 6 }}>
+                <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>
+                  {t.cancel}
+                </button>
+                <button type="submit" className="btn btn-primary">
+                  {t.save}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
