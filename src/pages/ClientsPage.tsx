@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Search, UserPlus, Banknote, AlertTriangle, Trash2 } from 'lucide-react';
+import { Search, UserPlus, Banknote, AlertTriangle, Trash2, Pencil, Layers } from 'lucide-react';
 import { Client, Invoice, Lang, PaymentMethod } from '../types';
 import { formatMoney, translations } from '../i18n';
 import { api } from '../api';
@@ -16,6 +16,7 @@ export function ClientsPage({ lang, onRefreshBootstrap, onViewInvoice }: Clients
   const [search, setSearch] = useState('');
   const [selectedDetails, setSelectedDetails] = useState<any>(null);
   const [showAdd, setShowAdd] = useState(false);
+  const [editingClient, setEditingClient] = useState<Client | null>(null);
 
   // Add client form
   const [name, setName] = useState('');
@@ -42,9 +43,35 @@ export function ClientsPage({ lang, onRefreshBootstrap, onViewInvoice }: Clients
     setSelectedDetails(details);
   };
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const openAddModal = () => {
+    setEditingClient(null);
+    setName('');
+    setPhone('');
+    setAllergies('');
+    setNotes('');
+    setShowAdd(true);
+  };
+
+  const openEditModal = (c: Client) => {
+    setEditingClient(c);
+    setName(c.name);
+    setPhone(c.phone);
+    setAllergies(c.allergies || '');
+    setNotes(c.notes || '');
+    setShowAdd(true);
+  };
+
+  const handleSaveClient = async (e: React.FormEvent) => {
     e.preventDefault();
-    await api.createClient({ name, phone, allergies, notes });
+    if (editingClient) {
+      await api.updateClient(editingClient.id, { name, phone, allergies, notes });
+      if (selectedDetails?.client?.id === editingClient.id) {
+        await openDetails(editingClient.id);
+      }
+    } else {
+      await api.createClient({ name, phone, allergies, notes });
+    }
+    setEditingClient(null);
     setName('');
     setPhone('');
     setAllergies('');
@@ -91,7 +118,7 @@ export function ClientsPage({ lang, onRefreshBootstrap, onViewInvoice }: Clients
           <h2>{t.clientsTitle}</h2>
           <p>{t.brandSub}</p>
         </div>
-        <button className="btn btn-primary" onClick={() => setShowAdd(true)}>
+        <button className="btn btn-primary" onClick={openAddModal}>
           <UserPlus size={16} />
           {t.addClient}
         </button>
@@ -151,13 +178,22 @@ export function ClientsPage({ lang, onRefreshBootstrap, onViewInvoice }: Clients
                       )}
                     </td>
                     <td style={{ textAlign: 'end' }} onClick={(e) => e.stopPropagation()}>
-                      <button
-                        className="btn btn-danger btn-sm"
-                        title={t.delete}
-                        onClick={() => handleDeleteClient(c.id, c.name)}
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                      <div style={{ display: 'inline-flex', gap: 6 }}>
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          title={t.edit}
+                          onClick={() => openEditModal(c)}
+                        >
+                          <Pencil size={13} />
+                        </button>
+                        <button
+                          className="btn btn-danger btn-sm"
+                          title={t.delete}
+                          onClick={() => handleDeleteClient(c.id, c.name)}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -173,11 +209,17 @@ export function ClientsPage({ lang, onRefreshBootstrap, onViewInvoice }: Clients
             </div>
           ) : (
             <div style={{ display: 'grid', gap: 14 }}>
-              <div>
-                <h3 style={{ fontSize: '1.1rem', fontWeight: 800 }}>{selectedDetails.client.name}</h3>
-                <div style={{ fontSize: '0.86rem', color: 'var(--text-muted)' }} className="tabular">
-                  {selectedDetails.client.phone}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+                <div>
+                  <h3 style={{ fontSize: '1.1rem', fontWeight: 800 }}>{selectedDetails.client.name}</h3>
+                  <div style={{ fontSize: '0.86rem', color: 'var(--text-muted)' }} className="tabular">
+                    {selectedDetails.client.phone}
+                  </div>
                 </div>
+                <button className="btn btn-secondary btn-sm" onClick={() => openEditModal(selectedDetails.client)}>
+                  <Pencil size={13} />
+                  {t.edit}
+                </button>
               </div>
 
               {selectedDetails.client.allergies && (
@@ -192,6 +234,25 @@ export function ClientsPage({ lang, onRefreshBootstrap, onViewInvoice }: Clients
               {selectedDetails.client.notes && (
                 <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)', background: 'var(--surface-soft)', padding: '8px 12px', borderRadius: 10 }}>
                   {selectedDetails.client.notes}
+                </div>
+              )}
+
+              {selectedDetails.packages && selectedDetails.packages.length > 0 && (
+                <div>
+                  <h4 style={{ fontSize: '0.9rem', fontWeight: 800, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Layers size={15} />
+                    {t.packages}
+                  </h4>
+                  <div style={{ display: 'grid', gap: 8 }}>
+                    {selectedDetails.packages.map((p: any) => (
+                      <div key={p.id} style={{ border: '1px solid var(--border)', borderRadius: 8, padding: '9px 12px', fontSize: '0.84rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <strong>{lang === 'ar' ? p.package_name_ar : p.package_name_en}</strong>
+                        <span className="tabular" style={{ fontWeight: 700, color: 'var(--brand)' }}>
+                          {p.used_sessions} / {p.total_sessions} {t.sessions}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 
@@ -244,12 +305,14 @@ export function ClientsPage({ lang, onRefreshBootstrap, onViewInvoice }: Clients
         </div>
       </div>
 
-      {/* Add Client Modal */}
+      {/* Add / Edit Client Modal */}
       {showAdd && (
         <div className="modal-backdrop" onClick={() => setShowAdd(false)}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ marginBottom: 14, fontWeight: 800 }}>{t.addClient}</h3>
-            <form className="form-grid" onSubmit={handleCreate}>
+            <h3 style={{ marginBottom: 14, fontWeight: 800 }}>
+              {editingClient ? t.edit : t.addClient}
+            </h3>
+            <form className="form-grid" onSubmit={handleSaveClient}>
               <div>
                 <label className="form-label">{t.clientName}</label>
                 <input className="input" required value={name} onChange={(e) => setName(e.target.value)} />

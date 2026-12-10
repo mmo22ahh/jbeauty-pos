@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   ShoppingBag,
   XCircle,
+  Pencil,
   Trash2,
   Globe,
   Building2,
@@ -39,14 +40,36 @@ export function AppointmentsPage({
   const [copied, setCopied] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
 
-  // Manual booking form
+  // Manual / Edit booking form
   const today = new Date().toISOString().slice(0, 10);
+  const [editingAppt, setEditingAppt] = useState<Appointment | null>(null);
   const [clientId, setClientId] = useState('');
+  const [editClientName, setEditClientName] = useState('');
+  const [editClientPhone, setEditClientPhone] = useState('');
   const [catalogId, setCatalogId] = useState('');
   const [staffId, setStaffId] = useState('');
   const [date, setDate] = useState(today);
   const [time, setTime] = useState('16:00');
   const [notes, setNotes] = useState('');
+
+  const formatTime12 = (t24: string) => {
+    const [hStr, mStr = '00'] = (t24 || '12:00').split(':');
+    const h = Number(hStr);
+    const suffix = h >= 12 ? (lang === 'ar' ? 'م' : 'PM') : lang === 'ar' ? 'ص' : 'AM';
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${h12}:${mStr} ${suffix}`;
+  };
+
+  const confirmWhatsAppClient = (appt: Appointment) => {
+    const phone = (appt.client_phone || '').replace(/[^0-9]/g, '');
+    const intlPhone = phone.startsWith('0') ? `2${phone}` : phone;
+    const svc = lang === 'ar' ? appt.service_name_ar : appt.service_name_en;
+    const msg =
+      lang === 'ar'
+        ? `أهلاً ${appt.client_name}، تم تأكيد حجزك في عيادة jBeauty (د. جومانه)\nالجلسة: ${svc}\nاليوم: ${appt.appointment_date}\nالساعة: ${formatTime12(appt.appointment_time)}\nكود الحجز: ${appt.booking_code}\nفي انتظارك!`
+        : `Hi ${appt.client_name}, your booking at jBeauty (Dr. Jomana) is confirmed.\nService: ${svc}\nDate: ${appt.appointment_date}\nTime: ${formatTime12(appt.appointment_time)}\nCode: ${appt.booking_code}`;
+    window.open(`https://wa.me/${intlPhone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+  };
 
   const bookingUrl = `${window.location.origin}/book`;
 
@@ -85,17 +108,44 @@ export function AppointmentsPage({
     await onRefreshBootstrap();
   };
 
-  const handleManualAdd = async (e: React.FormEvent) => {
+  const openEditAppt = (appt: Appointment) => {
+    setEditingAppt(appt);
+    setEditClientName(appt.client_name);
+    setEditClientPhone(appt.client_phone);
+    setCatalogId(appt.catalog_id ? String(appt.catalog_id) : bookableCatalog[0] ? String(bookableCatalog[0].id) : '');
+    setStaffId(appt.staff_id ? String(appt.staff_id) : staff[0] ? String(staff[0].id) : '');
+    setDate(appt.appointment_date);
+    setTime(appt.appointment_time);
+    setNotes(appt.notes || '');
+    setShowAdd(true);
+  };
+
+  const handleSaveBooking = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!clientId || !catalogId) return;
-    await api.createAppointment({
-      client_id: Number(clientId),
-      catalog_id: Number(catalogId),
-      staff_id: staffId ? Number(staffId) : null,
-      appointment_date: date,
-      appointment_time: time,
-      notes,
-    });
+    if (editingAppt) {
+      await api.updateAppointment(editingAppt.id, {
+        client_name: editClientName,
+        client_phone: editClientPhone,
+        catalog_id: catalogId ? Number(catalogId) : null,
+        staff_id: staffId ? Number(staffId) : null,
+        appointment_date: date,
+        appointment_time: time,
+        notes,
+      });
+    } else {
+      if (!catalogId) return;
+      await api.createAppointment({
+        client_id: clientId ? Number(clientId) : null,
+        client_name: editClientName,
+        client_phone: editClientPhone,
+        catalog_id: Number(catalogId),
+        staff_id: staffId ? Number(staffId) : null,
+        appointment_date: date,
+        appointment_time: time,
+        notes,
+      });
+    }
+    setEditingAppt(null);
     setShowAdd(false);
     setNotes('');
     await load(filter);
@@ -121,9 +171,15 @@ export function AppointmentsPage({
         <button
           className="btn btn-primary"
           onClick={() => {
+            setEditingAppt(null);
             setClientId(clients[0] ? String(clients[0].id) : '');
+            setEditClientName('');
+            setEditClientPhone('');
             setCatalogId(bookableCatalog[0] ? String(bookableCatalog[0].id) : '');
             setStaffId(staff[0] ? String(staff[0].id) : '');
+            setDate(today);
+            setTime('16:00');
+            setNotes('');
             setShowAdd(true);
           }}
         >
@@ -259,7 +315,7 @@ export function AppointmentsPage({
                   </td>
                   <td className="tabular" style={{ fontWeight: 700 }}>
                     <div>{appt.appointment_date}</div>
-                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{appt.appointment_time}</div>
+                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{formatTime12(appt.appointment_time)}</div>
                   </td>
                   <td>
                     {appt.staff_name_ar
@@ -307,6 +363,20 @@ export function AppointmentsPage({
                       )}
                       <button
                         className="btn btn-secondary btn-sm"
+                        title={lang === 'ar' ? 'تأكيد على واتساب' : 'WhatsApp Confirm'}
+                        onClick={() => confirmWhatsAppClient(appt)}
+                      >
+                        <MessageCircle size={14} />
+                      </button>
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        title={t.edit}
+                        onClick={() => openEditAppt(appt)}
+                      >
+                        <Pencil size={14} />
+                      </button>
+                      <button
+                        className="btn btn-secondary btn-sm"
                         title={t.delete}
                         onClick={() => handleDeleteBooking(appt.id)}
                       >
@@ -321,22 +391,39 @@ export function AppointmentsPage({
         </div>
       </div>
 
-      {/* Add Manual Booking Modal */}
+      {/* Add / Edit Booking Modal */}
       {showAdd && (
         <div className="modal-backdrop" onClick={() => setShowAdd(false)}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ marginBottom: 14, fontWeight: 800 }}>{t.addBooking}</h3>
-            <form className="form-grid" onSubmit={handleManualAdd}>
-              <div>
-                <label className="form-label">{t.client}</label>
-                <select className="select" required value={clientId} onChange={(e) => setClientId(e.target.value)}>
-                  {clients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} — {c.phone}
-                    </option>
-                  ))}
-                </select>
-              </div>
+            <h3 style={{ marginBottom: 14, fontWeight: 800 }}>
+              {editingAppt ? (lang === 'ar' ? 'تعديل / تأجيل الحجز' : 'Edit / Reschedule Booking') : t.addBooking}
+            </h3>
+            <form className="form-grid" onSubmit={handleSaveBooking}>
+              {!editingAppt && clients.length > 0 && (
+                <div>
+                  <label className="form-label">{t.client}</label>
+                  <select className="select" value={clientId} onChange={(e) => setClientId(e.target.value)}>
+                    <option value="">{lang === 'ar' ? 'عميل جديد (اكتب اسمه وموبايله تحت)' : 'New client (type below)'}</option>
+                    {clients.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} — {c.phone}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              {(editingAppt || !clientId) && (
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <div>
+                    <label className="form-label">{t.clientName}</label>
+                    <input className="input" required value={editClientName} onChange={(e) => setEditClientName(e.target.value)} />
+                  </div>
+                  <div>
+                    <label className="form-label">{t.phone}</label>
+                    <input className="input tabular" required value={editClientPhone} onChange={(e) => setEditClientPhone(e.target.value)} />
+                  </div>
+                </div>
+              )}
               <div>
                 <label className="form-label">{t.selectService}</label>
                 <select className="select" required value={catalogId} onChange={(e) => setCatalogId(e.target.value)}>

@@ -15,7 +15,11 @@ import { api } from '../api';
 
 interface CartLine {
   key: string;
-  catalog: CatalogItem;
+  catalog: CatalogItem | null;
+  name_ar: string;
+  name_en: string;
+  item_type: 'service' | 'package' | 'product';
+  unit_price: number;
   qty: number;
   staff_id: number | null;
 }
@@ -76,6 +80,10 @@ export function PosPage({
         {
           key: `${catItem.id}-${Date.now()}`,
           catalog: catItem,
+          name_ar: catItem.name_ar,
+          name_en: catItem.name_en,
+          item_type: catItem.type,
+          unit_price: catItem.price,
           qty: 1,
           staff_id: prefillAppointment.staff_id ?? staff[0]?.id ?? null,
         },
@@ -93,6 +101,11 @@ export function PosPage({
   const [newPhone, setNewPhone] = useState('');
   const [newAllergies, setNewAllergies] = useState('');
 
+  // Quick custom item modal
+  const [showCustomItem, setShowCustomItem] = useState(false);
+  const [customName, setCustomName] = useState('');
+  const [customPrice, setCustomPrice] = useState('');
+
   const filteredCatalog = useMemo(() => {
     const q = search.trim().toLowerCase();
     return catalog.filter((item) => {
@@ -108,7 +121,7 @@ export function PosPage({
   }, [catalog, filterType, search]);
 
   const subtotal = useMemo(
-    () => cart.reduce((sum, line) => sum + line.catalog.price * line.qty, 0),
+    () => cart.reduce((sum, line) => sum + line.unit_price * line.qty, 0),
     [cart]
   );
   const rawDiscount = Math.max(0, Number(discount) || 0);
@@ -128,13 +141,52 @@ export function PosPage({
   const addToCart = (item: CatalogItem) => {
     setError('');
     setCart((prev) => {
-      const existing = prev.find((l) => l.catalog.id === item.id);
+      const existing = prev.find((l) => l.catalog?.id === item.id);
       if (existing) {
-        return prev.map((l) => (l.catalog.id === item.id ? { ...l, qty: l.qty + 1 } : l));
+        return prev.map((l) => (l.catalog?.id === item.id ? { ...l, qty: l.qty + 1 } : l));
       }
       const defaultStaff = item.type === 'product' ? null : staff[0]?.id ?? null;
-      return [...prev, { key: `${item.id}-${Date.now()}`, catalog: item, qty: 1, staff_id: defaultStaff }];
+      return [
+        ...prev,
+        {
+          key: `${item.id}-${Date.now()}`,
+          catalog: item,
+          name_ar: item.name_ar,
+          name_en: item.name_en,
+          item_type: item.type,
+          unit_price: item.price,
+          qty: 1,
+          staff_id: defaultStaff,
+        },
+      ];
     });
+  };
+
+  const handleAddCustomItem = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!customName.trim() || !customPrice) return;
+    setCart((prev) => [
+      ...prev,
+      {
+        key: `custom-${Date.now()}`,
+        catalog: null,
+        name_ar: customName.trim(),
+        name_en: customName.trim(),
+        item_type: 'service',
+        unit_price: Math.max(0, Number(customPrice) || 0),
+        qty: 1,
+        staff_id: staff[0]?.id ?? null,
+      },
+    ]);
+    setCustomName('');
+    setCustomPrice('');
+    setShowCustomItem(false);
+  };
+
+  const updatePrice = (key: string, newPrice: number) => {
+    setCart((prev) =>
+      prev.map((l) => (l.key === key ? { ...l, unit_price: Math.max(0, newPrice) } : l))
+    );
   };
 
   const updateQty = (key: string, delta: number) => {
@@ -169,7 +221,7 @@ export function PosPage({
 
   const handleCheckout = async () => {
     if (cart.length === 0) return;
-    const hasPackage = cart.some((l) => l.catalog.type === 'package');
+    const hasPackage = cart.some((l) => l.item_type === 'package');
     if (hasPackage && !selectedClientId && !quickClientPhone.trim() && !quickClientName.trim()) {
       setError(t.packageNeedsClient);
       return;
@@ -194,9 +246,12 @@ export function PosPage({
         notes,
         appointment_id: linkedAppt ? linkedAppt.id : null,
         items: cart.map((l) => ({
-          catalog_id: l.catalog.id,
+          catalog_id: l.catalog?.id || null,
+          item_type: l.item_type,
+          name_ar: l.name_ar,
+          name_en: l.name_en,
           qty: l.qty,
-          unit_price: l.catalog.price,
+          unit_price: l.unit_price,
           staff_id: l.staff_id,
         })),
         payments: paymentsPayload,
@@ -257,23 +312,28 @@ export function PosPage({
               />
             </div>
 
-            <div className="pills">
-              {(
-                [
-                  ['all', t.all],
-                  ['service', t.services],
-                  ['package', t.packages],
-                  ['product', t.products],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  className={`pill ${filterType === key ? 'active' : ''}`}
-                  onClick={() => setFilterType(key)}
-                >
-                  {label}
-                </button>
-              ))}
+            <div className="pills" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+              <div className="pills">
+                {(
+                  [
+                    ['all', t.all],
+                    ['service', t.services],
+                    ['package', t.packages],
+                    ['product', t.products],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    className={`pill ${filterType === key ? 'active' : ''}`}
+                    onClick={() => setFilterType(key)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowCustomItem(true)}>
+                {lang === 'ar' ? '+ بند مخصص' : '+ Custom Item'}
+              </button>
             </div>
           </div>
 
@@ -409,7 +469,7 @@ export function PosPage({
                 <div key={line.key} className="cart-item">
                   <div className="cart-item-top">
                     <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>
-                      {lang === 'ar' ? line.catalog.name_ar : line.catalog.name_en}
+                      {lang === 'ar' ? line.name_ar : line.name_en}
                     </div>
                     <button
                       className="qty-btn"
@@ -433,7 +493,7 @@ export function PosPage({
                       </button>
                     </div>
 
-                    {line.catalog.type !== 'product' && staff.length > 1 && (
+                    {line.item_type !== 'product' && staff.length > 1 && (
                       <select
                         className="select"
                         style={{ padding: '4px 8px', fontSize: '0.78rem', flex: 1 }}
@@ -449,9 +509,18 @@ export function PosPage({
                       </select>
                     )}
 
-                    <strong className="tabular" style={{ fontSize: '0.88rem', color: 'var(--accent)' }}>
-                      {formatMoney(line.catalog.price * line.qty, lang)}
-                    </strong>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <input
+                        type="number"
+                        min={0}
+                        className="input tabular"
+                        style={{ width: 82, padding: '3px 7px', textAlign: 'end', fontWeight: 700, fontSize: '0.84rem' }}
+                        value={line.unit_price}
+                        onChange={(e) => updatePrice(line.key, Number(e.target.value))}
+                        title={lang === 'ar' ? 'تعديل السعر' : 'Edit price'}
+                      />
+                      <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>{t.currency}</span>
+                    </div>
                   </div>
                 </div>
               ))}
@@ -680,6 +749,48 @@ export function PosPage({
               </div>
               <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 6 }}>
                 <button type="button" className="btn btn-secondary" onClick={() => setShowNewClient(false)}>
+                  {t.cancel}
+                </button>
+                <button type="submit" className="btn btn-primary">
+                  {t.save}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* Quick Custom Item Modal */}
+      {showCustomItem && (
+        <div className="modal-backdrop" onClick={() => setShowCustomItem(false)}>
+          <div className="modal-card" style={{ maxWidth: 380 }} onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ marginBottom: 14, fontWeight: 800 }}>
+              {lang === 'ar' ? 'إضافة بند مخصص للفاتورة' : 'Add Custom Item'}
+            </h3>
+            <form className="form-grid" onSubmit={handleAddCustomItem}>
+              <div>
+                <label className="form-label">{lang === 'ar' ? 'اسم الخدمة / البند' : 'Item Name'}</label>
+                <input
+                  className="input"
+                  required
+                  autoFocus
+                  placeholder={lang === 'ar' ? 'مثلاً: كشف استشارة، جلسة إضافية...' : 'e.g. Consultation...'}
+                  value={customName}
+                  onChange={(e) => setCustomName(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="form-label">{t.price} ({t.currency})</label>
+                <input
+                  type="number"
+                  min={0}
+                  className="input tabular"
+                  required
+                  value={customPrice}
+                  onChange={(e) => setCustomPrice(e.target.value)}
+                />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button type="button" className="btn btn-secondary" onClick={() => setShowCustomItem(false)}>
                   {t.cancel}
                 </button>
                 <button type="submit" className="btn btn-primary">

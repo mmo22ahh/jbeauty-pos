@@ -1196,6 +1196,73 @@ router.delete('/appointments/:id', (req, res) => {
   res.json({ ok: true });
 });
 
+router.put('/appointments/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const cur = db.prepare('SELECT * FROM appointments WHERE id = ?').get(id);
+  if (!cur) return res.status(404).json({ error: 'Appointment not found' });
+
+  const catalogId = req.body.catalog_id ? Number(req.body.catalog_id) : cur.catalog_id;
+  const cat = catalogId ? db.prepare('SELECT * FROM catalog WHERE id = ?').get(catalogId) : null;
+
+  db.prepare(
+    `UPDATE appointments
+     SET client_name = ?, client_phone = ?, catalog_id = ?, service_name_ar = ?, service_name_en = ?,
+         price = ?, staff_id = ?, appointment_date = ?, appointment_time = ?, notes = ?
+     WHERE id = ?`
+  ).run(
+    String(req.body.client_name ?? cur.client_name).trim(),
+    String(req.body.client_phone ?? cur.client_phone).trim(),
+    catalogId,
+    cat ? cat.name_ar : cur.service_name_ar,
+    cat ? cat.name_en : cur.service_name_en,
+    cat ? cat.price : cur.price,
+    req.body.staff_id !== undefined ? (req.body.staff_id ? Number(req.body.staff_id) : null) : cur.staff_id,
+    String(req.body.appointment_date ?? cur.appointment_date),
+    String(req.body.appointment_time ?? cur.appointment_time),
+    String(req.body.notes ?? cur.notes).trim(),
+    id
+  );
+
+  const updated = db
+    .prepare(
+      `SELECT a.*, s.name_ar as staff_name_ar, s.name_en as staff_name_en, i.invoice_no
+       FROM appointments a
+       LEFT JOIN staff s ON s.id = a.staff_id
+       LEFT JOIN invoices i ON i.id = a.invoice_id
+       WHERE a.id = ?`
+    )
+    .get(id);
+  res.json(updated);
+});
+
+router.delete('/invoices/:id', (req, res) => {
+  const id = Number(req.params.id);
+  db.prepare('UPDATE appointments SET invoice_id = NULL WHERE invoice_id = ?').run(id);
+  db.prepare('DELETE FROM invoices WHERE id = ?').run(id);
+  res.json({ ok: true });
+});
+
+router.post('/admin/reset-transactions', (_req, res) => {
+  db.exec('BEGIN');
+  try {
+    db.exec('DELETE FROM session_redemptions');
+    db.exec('DELETE FROM client_packages');
+    db.exec('DELETE FROM invoice_payments');
+    db.exec('DELETE FROM invoice_items');
+    db.exec('DELETE FROM appointments');
+    db.exec('DELETE FROM invoices');
+    db.exec('DELETE FROM expenses');
+    db.exec('DELETE FROM clients');
+    db.exec('DELETE FROM shifts');
+    db.prepare("INSERT INTO shifts (opened_by, opening_cash, status) VALUES ('الكاشير / Cashier', 0, 'open')").run();
+    db.exec('COMMIT');
+    res.json({ ok: true });
+  } catch (err) {
+    db.exec('ROLLBACK');
+    res.status(500).json({ error: 'Reset failed' });
+  }
+});
+
 // --- DAILY AUDIT / Z-REPORT ---
 router.get('/reports/daily', (req, res) => {
   const date = String(req.query.date || new Date().toISOString().slice(0, 10));

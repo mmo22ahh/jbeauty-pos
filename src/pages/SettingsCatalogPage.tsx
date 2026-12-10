@@ -126,6 +126,19 @@ export function SettingsCatalogPage({
     setTimeout(() => setSavedMsg(''), 2500);
   };
 
+  const handleResetAll = async () => {
+    const ok = window.confirm(
+      lang === 'ar'
+        ? 'هل أنت متأكد؟ سيتم مسح كل العملاء والفواتير والحجوزات والمصروفات مع الإبقاء على الخدمات والمخزون ود. جومانه.'
+        : 'Are you sure? This deletes all clients, invoices, bookings, and expenses while keeping services, inventory, and staff.'
+    );
+    if (!ok) return;
+    await api.resetTransactions();
+    await onRefreshBootstrap();
+    setSavedMsg(lang === 'ar' ? 'تم تصفير بيانات التجربة بنجاح!' : 'Test data cleared!');
+    setTimeout(() => setSavedMsg(''), 2500);
+  };
+
   return (
     <div>
       <div className="page-header">
@@ -226,6 +239,25 @@ export function SettingsCatalogPage({
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
               <div>
+                <label className="form-label">{lang === 'ar' ? 'وصف العيادة (عربي)' : 'Tagline (Arabic)'}</label>
+                <input
+                  className="input"
+                  value={form.tagline_ar}
+                  onChange={(e) => setForm({ ...form, tagline_ar: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="form-label">{lang === 'ar' ? 'وصف العيادة (إنجليزي)' : 'Tagline (English)'}</label>
+                <input
+                  className="input"
+                  value={form.tagline_en}
+                  onChange={(e) => setForm({ ...form, tagline_en: e.target.value })}
+                />
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+              <div>
                 <label className="form-label">{t.addressAr}</label>
                 <input
                   className="input"
@@ -320,17 +352,24 @@ export function SettingsCatalogPage({
               </div>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 6 }}>
-              <button type="submit" className="btn btn-primary">
-                <Settings size={16} />
-                {t.save}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginTop: 10, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <button type="submit" className="btn btn-primary">
+                  <Settings size={16} />
+                  {t.save}
+                </button>
+                {savedMsg && (
+                  <span style={{ color: 'var(--emerald)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.88rem' }}>
+                    <CheckCircle2 size={16} />
+                    {savedMsg}
+                  </span>
+                )}
+              </div>
+
+              <button type="button" className="btn btn-danger btn-sm" onClick={handleResetAll}>
+                <Trash2 size={14} />
+                {lang === 'ar' ? 'تصفير بيانات التجربة' : 'Reset Test Data'}
               </button>
-              {savedMsg && (
-                <span style={{ color: 'var(--emerald)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.88rem' }}>
-                  <CheckCircle2 size={16} />
-                  {savedMsg}
-                </span>
-              )}
             </div>
           </form>
         </div>
