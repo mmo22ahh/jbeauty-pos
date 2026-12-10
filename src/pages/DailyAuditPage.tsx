@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Printer, MessageCircle, Receipt, Calendar } from 'lucide-react';
+import { FileText, FileSpreadsheet, MessageCircle, Receipt, Calendar } from 'lucide-react';
 import { ClinicSettings, Invoice, Lang } from '../types';
 import { formatMoney, translations } from '../i18n';
 import { api } from '../api';
+import { exportDailyAuditExcel, exportDailyAuditPdf } from '../utils/auditExport';
 
 interface DailyAuditPageProps {
   lang: Lang;
@@ -92,9 +93,14 @@ export function DailyAuditPage({ lang, settings, onViewInvoice }: DailyAuditPage
             />
           </div>
 
-          <button className="btn btn-secondary btn-sm" onClick={() => window.print()}>
-            <Printer size={15} />
-            {lang === 'ar' ? 'طباعة الجرد' : 'Print Audit'}
+          <button className="btn btn-primary btn-sm" onClick={() => exportDailyAuditPdf(report, lang, settings)}>
+            <FileText size={15} />
+            {lang === 'ar' ? 'تصدير PDF' : 'Export PDF'}
+          </button>
+
+          <button className="btn btn-secondary btn-sm" onClick={() => exportDailyAuditExcel(report, lang, settings)}>
+            <FileSpreadsheet size={15} />
+            {lang === 'ar' ? 'تصدير Excel' : 'Export Excel'}
           </button>
 
           <button className="btn btn-emerald btn-sm" onClick={handleWhatsAppReport}>

@@ -1200,7 +1200,7 @@ router.delete('/appointments/:id', (req, res) => {
 router.get('/reports/daily', (req, res) => {
   const date = String(req.query.date || new Date().toISOString().slice(0, 10));
 
-  const invoices = db
+  const rawInvoices = db
     .prepare(
       `SELECT i.*, c.name as client_name, c.phone as client_phone
        FROM invoices i
@@ -1209,6 +1209,27 @@ router.get('/reports/daily', (req, res) => {
        ORDER BY i.id DESC`
     )
     .all(date);
+
+  const invoiceItemsRows = db
+    .prepare(
+      `SELECT ii.*
+       FROM invoice_items ii
+       JOIN invoices i ON i.id = ii.invoice_id
+       WHERE date(i.created_at) = ?
+       ORDER BY ii.id ASC`
+    )
+    .all(date);
+
+  const itemsByInvoice = new Map();
+  for (const row of invoiceItemsRows) {
+    if (!itemsByInvoice.has(row.invoice_id)) itemsByInvoice.set(row.invoice_id, []);
+    itemsByInvoice.get(row.invoice_id).push(row);
+  }
+
+  const invoices = rawInvoices.map((inv) => ({
+    ...inv,
+    items: itemsByInvoice.get(inv.id) || [],
+  }));
 
   const paymentsByMethod = db
     .prepare(
