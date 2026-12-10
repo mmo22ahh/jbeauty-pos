@@ -212,11 +212,12 @@ export function seedIfEmpty() {
   const staffCount = db.prepare('SELECT COUNT(*) as c FROM staff').get().c;
   if (staffCount > 0) return;
 
-  // 1. Open initial shift
-  const shiftRes = db
-    .prepare('INSERT INTO shifts (opened_by, opening_cash, status) VALUES (?, ?, ?)')
-    .run('سارة أحمد / Sara Ahmed', 2000, 'open');
-  const shiftId = Number(shiftRes.lastInsertRowid);
+  // 1. Open initial shift (clean, 0 opening cash)
+  db.prepare('INSERT INTO shifts (opened_by, opening_cash, status) VALUES (?, ?, ?)').run(
+    'الكاشير / Cashier',
+    0,
+    'open'
+  );
 
   // 2. Staff (Sole Doctor: Dr. Jomana)
   const insertStaff = db.prepare(
@@ -259,157 +260,11 @@ export function seedIfEmpty() {
   const pHair4 = Number(insertCat.run('package', 'باقات الشعر', 'Hair Packages', 'باقة 4 جلسات ميزوثيرابي للشعر', '4-Session Hair Mesotherapy Package', 3200, 4, invMeso, 1).lastInsertRowid);
 
   // Skincare Retail Products
-  const rSun = Number(insertCat.run('product', 'منتجات Skincare', 'Skincare Retail', 'واقي شمس لاروش بوزيه SPF50+', 'La Roche-Posay Anthelios SPF50+', 890, 1, invSunscreen, 1).lastInsertRowid);
-  const rVitC = Number(insertCat.run('product', 'منتجات Skincare', 'Skincare Retail', 'سيروم فيتامين سي 15%', 'Vitamin C 15% Radiance Serum', 750, 1, invVitC, 1).lastInsertRowid);
-  const rCleanser = Number(insertCat.run('product', 'منتجات Skincare', 'Skincare Retail', 'غسول سيرافي للبشرة الحساسة', 'CeraVe Hydrating Cleanser', 620, 1, invCleanser, 1).lastInsertRowid);
-
-  // 5. Clients
-  const insertClient = db.prepare(
-    'INSERT INTO clients (name, phone, notes, allergies) VALUES (?, ?, ?, ?)'
-  );
-  const cl1 = Number(insertClient.run('نورهان محمود', '01011223344', 'تفضل جلسات المساء - بشرة مختلطة', 'لا يوجد').lastInsertRowid);
-  const cl2 = Number(insertClient.run('سلمى حسام', '01144556677', 'متابعة باقة ليزر جسم كامل', 'حساسية خفيفة من الليدوكايين الموضعي').lastInsertRowid);
-  const cl3 = Number(insertClient.run('رنا إبراهيم', '01277889900', 'عميلة VIP - حقن تجميلي وبشرة', 'لا يوجد').lastInsertRowid);
-  const cl4 = Number(insertClient.run('ميادة أشرف', '01555667788', 'علاج آثار حبوب بالديرمابن', 'حساسية من الريتينول العالي').lastInsertRowid);
-
-  // 6. Demo Invoices + Payments + Client Packages
-  // Invoice 1: Paid in full (Dermapen + Sunscreen)
-  const inv1 = Number(
-    db
-      .prepare(
-        `INSERT INTO invoices (invoice_no, client_id, shift_id, subtotal, discount, total, paid_amount, remaining_amount, payment_method, status, notes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run('INV-2026-0001', cl1, shiftId, 2090, 90, 2000, 2000, 0, 'instapay', 'paid', 'خصم عميلة دائمة').lastInsertRowid
-  );
-  db.prepare(
-    `INSERT INTO invoice_items (invoice_id, catalog_id, item_type, name_ar, name_en, staff_id, qty, unit_price, line_total, commission_rate, commission_amount)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(inv1, cDermapen, 'service', 'جلسة ديرمابن + ميزوثيرابي نضارة', 'Dermapen + Glow Mesotherapy', s1, 1, 1200, 1200, 25, 300);
-  db.prepare(
-    `INSERT INTO invoice_items (invoice_id, catalog_id, item_type, name_ar, name_en, staff_id, qty, unit_price, line_total, commission_rate, commission_amount)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(inv1, rSun, 'product', 'واقي شمس لاروش بوزيه SPF50+', 'La Roche-Posay Anthelios SPF50+', null, 1, 890, 890, 0, 0);
-  db.prepare('INSERT INTO invoice_payments (invoice_id, shift_id, amount, method, note) VALUES (?, ?, ?, ?, ?)').run(inv1, shiftId, 2000, 'instapay', 'تحويل إنستا باي');
-
-  // Invoice 2: Partial payment on 6-Session Laser Package (Deposit 6000, Remaining 5000)
-  const inv2 = Number(
-    db
-      .prepare(
-        `INSERT INTO invoices (invoice_no, client_id, shift_id, subtotal, discount, total, paid_amount, remaining_amount, payment_method, status, notes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run('INV-2026-0002', cl2, shiftId, 11000, 0, 11000, 6000, 5000, 'visa', 'partial', 'دفعة أولى والباقي على جلستين').lastInsertRowid
-  );
-  db.prepare(
-    `INSERT INTO invoice_items (invoice_id, catalog_id, item_type, name_ar, name_en, staff_id, qty, unit_price, line_total, commission_rate, commission_amount)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(inv2, pLaser6, 'package', 'باقة 6 جلسات ليزر جسم كامل', '6-Session Full Body Laser Package', s3, 1, 11000, 11000, 15, 1650);
-  db.prepare('INSERT INTO invoice_payments (invoice_id, shift_id, amount, method, note) VALUES (?, ?, ?, ?, ?)').run(inv2, shiftId, 6000, 'visa', 'عربون الباقة');
-
-  const pkgLaser = Number(
-    db
-      .prepare(
-        `INSERT INTO client_packages (client_id, invoice_id, catalog_id, package_name_ar, package_name_en, total_sessions, used_sessions, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(cl2, inv2, pLaser6, 'باقة 6 جلسات ليزر جسم كامل', '6-Session Full Body Laser Package', 6, 2, 'active').lastInsertRowid
-  );
-  db.prepare('INSERT INTO session_redemptions (client_package_id, client_id, staff_id, session_number, notes) VALUES (?, ?, ?, ?, ?)').run(pkgLaser, cl2, s3, 1, 'الجلسة الأولى - باور متوسط');
-  db.prepare('INSERT INTO session_redemptions (client_package_id, client_id, staff_id, session_number, notes) VALUES (?, ?, ?, ?, ?)').run(pkgLaser, cl2, s3, 2, 'الجلسة الثانية - استجابة ممتازة');
-
-  // Invoice 3: Filler + Dermapen Package for VIP client
-  const inv3 = Number(
-    db
-      .prepare(
-        `INSERT INTO invoices (invoice_no, client_id, shift_id, subtotal, discount, total, paid_amount, remaining_amount, payment_method, status, notes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run('INV-2026-0003', cl3, shiftId, 9500, 500, 9000, 9000, 0, 'cash', 'paid', 'باقة ديرمابن + فيلر').lastInsertRowid
-  );
-  db.prepare(
-    `INSERT INTO invoice_items (invoice_id, catalog_id, item_type, name_ar, name_en, staff_id, qty, unit_price, line_total, commission_rate, commission_amount)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(inv3, cFiller, 'service', 'حقن فيلر شفايف / خدود (1 مل)', 'Lip / Cheek Filler (1 ml)', s2, 1, 5500, 5500, 30, 1650);
-  db.prepare(
-    `INSERT INTO invoice_items (invoice_id, catalog_id, item_type, name_ar, name_en, staff_id, qty, unit_price, line_total, commission_rate, commission_amount)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(inv3, pDermapen4, 'package', 'باقة 4 جلسات ديرمابن + ميزو', '4-Session Dermapen + Meso Package', s1, 1, 4000, 4000, 25, 1000);
-  db.prepare('INSERT INTO invoice_payments (invoice_id, shift_id, amount, method, note) VALUES (?, ?, ?, ?, ?)').run(inv3, shiftId, 9000, 'cash', 'دفع كاش كامل');
-
-  const pkgDerma = Number(
-    db
-      .prepare(
-        `INSERT INTO client_packages (client_id, invoice_id, catalog_id, package_name_ar, package_name_en, total_sessions, used_sessions, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(cl3, inv3, pDermapen4, 'باقة 4 جلسات ديرمابن + ميزو', '4-Session Dermapen + Meso Package', 4, 1, 'active').lastInsertRowid
-  );
-  db.prepare('INSERT INTO session_redemptions (client_package_id, client_id, staff_id, session_number, notes) VALUES (?, ?, ?, ?, ?)').run(pkgDerma, cl3, s1, 1, 'جلسة ديرمابن عمق 1.0 مم');
-
-  // 7. Sample daily expense
-  db.prepare('INSERT INTO expenses (shift_id, category_ar, category_en, description, amount) VALUES (?, ?, ?, ?, ?)').run(
-    shiftId,
-    'مستلزمات تعقيم',
-    'Sterilization Supplies',
-    'كحول طبي + جوانتيات + قطن معقم',
-    450
-  );
+  insertCat.run('product', 'منتجات Skincare', 'Skincare Retail', 'واقي شمس لاروش بوزيه SPF50+', 'La Roche-Posay Anthelios SPF50+', 890, 1, invSunscreen, 1);
+  insertCat.run('product', 'منتجات Skincare', 'Skincare Retail', 'سيروم فيتامين سي 15%', 'Vitamin C 15% Radiance Serum', 750, 1, invVitC, 1);
+  insertCat.run('product', 'منتجات Skincare', 'Skincare Retail', 'غسول سيرافي للبشرة الحساسة', 'CeraVe Hydrating Cleanser', 620, 1, invCleanser, 1);
 }
 
 export function seedAppointmentsIfEmpty() {
-  const count = db.prepare('SELECT COUNT(*) as c FROM appointments').get().c;
-  if (count > 0) return;
-
-  const today = new Date().toISOString().slice(0, 10);
-  const tomorrowDate = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
-
-  const client1 = db.prepare('SELECT id, name, phone FROM clients ORDER BY id ASC LIMIT 1').get();
-  const client4 = db.prepare('SELECT id, name, phone FROM clients ORDER BY id DESC LIMIT 1').get();
-  const dermapen = db.prepare("SELECT id, name_ar, name_en, price FROM catalog WHERE name_en LIKE '%Dermapen%' AND type = 'service' LIMIT 1").get();
-  const hydra = db.prepare("SELECT id, name_ar, name_en, price FROM catalog WHERE name_en LIKE '%HydraFacial%' LIMIT 1").get();
-  const staff1 = db.prepare('SELECT id FROM staff ORDER BY id ASC LIMIT 1').get();
-
-  const insertAppt = db.prepare(
-    `INSERT INTO appointments
-     (booking_code, client_id, client_name, client_phone, catalog_id, service_name_ar, service_name_en, price, staff_id, appointment_date, appointment_time, source, status, notes)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  );
-
-  if (dermapen) {
-    insertAppt.run(
-      'JB-1001',
-      client4?.id || null,
-      client4?.name || 'ميادة أشرف',
-      client4?.phone || '01555667788',
-      dermapen.id,
-      dermapen.name_ar,
-      dermapen.name_en,
-      dermapen.price,
-      staff1?.id || null,
-      today,
-      '16:00',
-      'online',
-      'pending',
-      'حجز أونلاين - أول جلسة ديرمابن'
-    );
-  }
-  if (hydra) {
-    insertAppt.run(
-      'JB-1002',
-      client1?.id || null,
-      client1?.name || 'نورهان محمود',
-      client1?.phone || '01011223344',
-      hydra.id,
-      hydra.name_ar,
-      hydra.name_en,
-      hydra.price,
-      staff1?.id || null,
-      tomorrowDate,
-      '18:00',
-      'clinic',
-      'confirmed',
-      'متابعة نضارة قبل مناسبة'
-    );
-  }
+  // Start clean with no demo appointments
 }
