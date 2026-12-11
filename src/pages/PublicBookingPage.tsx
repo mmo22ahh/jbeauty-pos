@@ -414,7 +414,7 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
 
                 {/* STEP 2: Visual 14-Day Strip + Live Time Slots */}
                 {step === 2 && (
-                  <div style={{ display: 'grid', gap: 18 }}>
+                  <div className="booking-step-body">
                     {selectedService && (
                       <div
                         style={{

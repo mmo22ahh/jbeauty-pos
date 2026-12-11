@@ -226,15 +226,10 @@ html[lang='en'] body {
 /* Underline Sub-Navigation Bar */
 .subtabs {
   display: flex;
-  gap: 20px;
+  gap: 16px;
   border-bottom: 1px solid var(--border);
   margin-bottom: 20px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.subtabs::-webkit-scrollbar {
-  display: none;
+  flex-wrap: wrap;
 }
 
 .subtab {
@@ -396,7 +391,7 @@ html[lang='en'] body {
 }
 
 .mobile-sheet-back {
-  display: none;
+  display: none !important;
 }
 
 /* Luxury Senior-Friendly Payment Box inside POS */
@@ -633,6 +628,15 @@ html[lang='en'] body {
 .input:focus,
 .select:focus {
   border-color: var(--accent);
+}
+
+input[type='number']::-webkit-outer-spin-button,
+input[type='number']::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type='number'] {
+  -moz-appearance: textfield;
 }
 
 .btn {
@@ -878,6 +882,21 @@ tr:last-child td {
   border-radius: 18px;
   overflow: hidden;
   box-shadow: 0 12px 36px rgba(74, 24, 43, 0.06);
+  width: 100%;
+  max-width: 100%;
+}
+
+.booking-step-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.booking-step-body > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .booking-steps {
@@ -964,7 +983,11 @@ tr:last-child td {
 .day-strip {
   display: flex;
   gap: 8px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   padding-bottom: 6px;
   scrollbar-width: none;
 }
@@ -1207,7 +1230,7 @@ tr:last-child td {
   }
 
   .mobile-sheet-back {
-    display: inline-flex;
+    display: inline-flex !important;
   }
 
   .mobile-cart-bar {
