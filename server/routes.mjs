@@ -1,4 +1,8 @@
 import express from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { dbAll, dbGet, dbRun, storageMode } from './db.mjs';
 import {
   exportFullSnapshot,
@@ -9,7 +13,26 @@ import {
   scheduleAutoBackup,
 } from './githubBackup.mjs';
 
+const __routesDir = path.dirname(fileURLToPath(import.meta.url));
+function computeBuildVersion() {
+  if (process.env.VERCEL_GIT_COMMIT_SHA) {
+    return process.env.VERCEL_GIT_COMMIT_SHA.slice(0, 10);
+  }
+  try {
+    const html = fs.readFileSync(path.join(__routesDir, '..', 'dist', 'index.html'), 'utf8');
+    return crypto.createHash('sha1').update(html).digest('hex').slice(0, 10);
+  } catch {
+    return 'dev-local';
+  }
+}
+
 export const router = express.Router();
+
+// Live build version endpoint for automatic zero-touch OTA updates across Mac, Windows & Android
+router.get('/version', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  res.json({ version: computeBuildVersion(), storageMode });
+});
 
 // Auto-backup locally + push to GitHub after any successful data change
 router.use((req, res, next) => {

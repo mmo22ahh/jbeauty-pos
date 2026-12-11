@@ -42,6 +42,8 @@ export function App() {
   const [ledgerTab, setLedgerTab] = useState<'daily' | 'shifts' | 'reports'>('daily');
   const [adminTab, setAdminTab] = useState<'catalog' | 'inventory' | 'staff' | 'sync'>('catalog');
   const prevPendingRef = useRef<number | null>(null);
+  const appVersionRef = useRef<string | null>(null);
+  const updatingRef = useRef(false);
   const [role, setRole] = useState<UserRole>('admin');
   const [locked, setLocked] = useState(false);
   const [toast, setToast] = useState('');
@@ -132,8 +134,49 @@ export function App() {
       const timer = setInterval(() => {
         loadBootstrap().catch(() => {});
       }, 15000);
+
+      // Automatic Over-The-Air (OTA) live update checker across Mac, Windows & Android
+      const checkAppVersion = async () => {
+        if (updatingRef.current || !navigator.onLine) return;
+        try {
+          const res = await fetch(`/api/version?t=${Date.now()}`, { cache: 'no-store' });
+          if (!res.ok) return;
+          const data = await res.json();
+          const serverVer = String(data?.version || '');
+          if (!serverVer) return;
+          if (appVersionRef.current === null) {
+            appVersionRef.current = serverVer;
+            return;
+          }
+          if (appVersionRef.current !== serverVer) {
+            updatingRef.current = true;
+            notify(
+              lang === 'ar'
+                ? 'نزل تحديث جديد للنظام — جاري التحديث تلقائياً...'
+                : 'New update available — updating automatically...'
+            );
+            if ('caches' in window) {
+              const keys = await caches.keys();
+              await Promise.all(keys.map((k) => caches.delete(k)));
+            }
+            setTimeout(() => window.location.reload(), 1600);
+          }
+        } catch {
+          // Ignore while offline
+        }
+      };
+
+      checkAppVersion();
+      const versionTimer = setInterval(checkAppVersion, 45000);
+      const onVisChange = () => {
+        if (document.visibilityState === 'visible') checkAppVersion();
+      };
+      document.addEventListener('visibilitychange', onVisChange);
+
       return () => {
         clearInterval(timer);
+        clearInterval(versionTimer);
+        document.removeEventListener('visibilitychange', onVisChange);
         window.removeEventListener('jbeauty-offline-state', onState);
         window.removeEventListener('jbeauty-sync-completed', onSyncDone);
       };

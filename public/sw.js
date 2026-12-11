@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jbeauty-pos-v2';
+const CACHE_NAME = 'jbeauty-pos-v3';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -16,6 +16,12 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+self.addEventListener('message', (event) => {
+  if (event.data === 'CLEAR_CACHE') {
+    caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k)))).catch(() => {});
+  }
+});
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -23,9 +29,12 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/')) return;
 
-  // Network-first with full offline fallback cache so POS always opens even without internet
+  // For HTML navigation, bypass HTTP cache when online so OTA updates apply instantly
+  const isNav = req.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html';
+  const fetchReq = isNav ? new Request(req, { cache: 'no-store' }) : req;
+
   event.respondWith(
-    fetch(req)
+    fetch(fetchReq)
       .then((res) => {
         if (res && res.status === 200 && res.type === 'basic') {
           const clone = res.clone();
@@ -36,8 +45,8 @@ self.addEventListener('fetch', (event) => {
       .catch(async () => {
         const cached = await caches.match(req);
         if (cached) return cached;
-        if (req.mode === 'navigate') {
-          const indexCached = await caches.match('/') || (await caches.match('/index.html'));
+        if (isNav) {
+          const indexCached = (await caches.match('/')) || (await caches.match('/index.html'));
           if (indexCached) return indexCached;
         }
         throw new Error('Offline and not cached');
