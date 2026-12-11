@@ -1,33 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Settings, PlusCircle, Pencil, Trash2, Download, Upload, CheckCircle2, Image as ImageIcon, ExternalLink, Copy } from 'lucide-react';
+import { Settings, PlusCircle, Pencil, Trash2, Download, Upload, CheckCircle2, ExternalLink, Copy, Clock } from 'lucide-react';
 import { CatalogItem, ClinicSettings, InventoryItem, Lang } from '../types';
 import { formatMoney, translations } from '../i18n';
 import { api } from '../api';
 
-function compressHeroImage(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Failed to read image'));
-    reader.onload = () => {
-      const img = new window.Image();
-      img.onerror = () => reject(new Error('Invalid image'));
-      img.onload = () => {
-        const maxW = 1280;
-        const scale = img.width > maxW ? maxW / img.width : 1;
-        const w = Math.round(img.width * scale);
-        const h = Math.round(img.height * scale);
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return reject(new Error('Canvas unavailable'));
-        ctx.drawImage(img, 0, 0, w, h);
-        resolve(canvas.toDataURL('image/jpeg', 0.82));
-      };
-      img.src = String(reader.result);
-    };
-    reader.readAsDataURL(file);
-  });
+function formatHourOption(h: number, lang: Lang): string {
+  if (h === 24 || h === 0) return lang === 'ar' ? '12:00 منتصف الليل' : '12:00 AM';
+  const suffix = h >= 12 ? (lang === 'ar' ? 'مساءً' : 'PM') : lang === 'ar' ? 'صباحاً' : 'AM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:00 ${suffix}`;
 }
 
 interface SettingsCatalogPageProps {
@@ -45,11 +26,10 @@ export function SettingsCatalogPage({
   onRefreshBootstrap,
 }: SettingsCatalogPageProps) {
   const t = translations[lang];
-  const [tab, setTab] = useState<'catalog' | 'profile' | 'booking'>('catalog');
+  const [tab, setTab] = useState<'catalog' | 'booking' | 'profile'>('catalog');
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [savedMsg, setSavedMsg] = useState('');
   const restoreInputRef = useRef<HTMLInputElement>(null);
-  const heroUploadRef = useRef<HTMLInputElement>(null);
 
   // Clinic profile form
   const [form, setForm] = useState<ClinicSettings>(
@@ -159,15 +139,14 @@ export function SettingsCatalogPage({
     setTimeout(() => setSavedMsg(''), 2500);
   };
 
-  const handleHeroFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const dataUrl = await compressHeroImage(file);
-      setForm((prev) => ({ ...prev, booking_hero_image: dataUrl, booking_show_hero: 1 }));
-    } finally {
-      e.target.value = '';
-    }
+  const toggleClosedDay = (dayIndex: number) => {
+    const current = String(form.closed_days ?? '')
+      .split(',')
+      .map((x) => x.trim())
+      .filter(Boolean);
+    const key = String(dayIndex);
+    const next = current.includes(key) ? current.filter((x) => x !== key) : [...current, key];
+    setForm({ ...form, closed_days: next.join(',') });
   };
 
   const bookingUrl = `${window.location.origin}/book`;
@@ -244,7 +223,7 @@ export function SettingsCatalogPage({
           {t.catalogManagerTab}
         </button>
         <button className={`pill ${tab === 'booking' ? 'active' : ''}`} onClick={() => setTab('booking')}>
-          {lang === 'ar' ? 'تعديل صفحة الحجز الأونلاين' : 'Edit Online Booking Page'}
+          {lang === 'ar' ? 'مواعيد العمل وصفحة الحجز' : 'Hours & Online Booking'}
         </button>
         <button className={`pill ${tab === 'profile' ? 'active' : ''}`} onClick={() => setTab('profile')}>
           {t.clinicProfileTab}
@@ -252,150 +231,173 @@ export function SettingsCatalogPage({
       </div>
 
       {tab === 'booking' ? (
-        <div className="card" style={{ maxWidth: 760 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 16, paddingBottom: 14, borderBottom: '1px solid var(--border)' }}>
-            <div>
+        <form onSubmit={handleSaveSettings} style={{ maxWidth: 740, display: 'grid', gap: 16 }}>
+          {/* Section 1: Work Hours & Weekly Off Days */}
+          <div className="card" style={{ display: 'grid', gap: 16 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Clock size={18} color="#4A182B" />
               <h3 style={{ fontSize: '1rem', fontWeight: 800 }}>
-                {lang === 'ar' ? 'تخصيص صفحة الحجز الأونلاين' : 'Customize Online Booking Page'}
+                {lang === 'ar' ? 'مواعيد العمل وأيام الإجازة' : 'Clinic Hours & Off Days'}
               </h3>
-              <div className="tabular" style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: 2, direction: 'ltr', textAlign: 'start' }}>
-                {bookingUrl}
+            </div>
+
+            <div className="form-row">
+              <div>
+                <label className="form-label">{lang === 'ar' ? 'بفتح من الساعة' : 'Opening Hour'}</label>
+                <select
+                  className="select"
+                  value={Number(form.open_hour ?? 12)}
+                  onChange={(e) => setForm({ ...form, open_hour: Number(e.target.value) })}
+                >
+                  {[8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].map((h) => (
+                    <option key={h} value={h}>
+                      {formatHourOption(h, lang)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="form-label">{lang === 'ar' ? 'بقفل الساعة' : 'Closing Hour'}</label>
+                <select
+                  className="select"
+                  value={Number(form.close_hour ?? 21)}
+                  onChange={(e) => setForm({ ...form, close_hour: Number(e.target.value) })}
+                >
+                  {[15, 16, 17, 18, 19, 20, 21, 22, 23].map((h) => (
+                    <option key={h} value={h}>
+                      {formatHourOption(h, lang)}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={copyBookingUrl}>
-                <Copy size={14} />
-                {lang === 'ar' ? 'نسخ الرابط' : 'Copy Link'}
-              </button>
-              <a href="/book" target="_blank" rel="noreferrer" className="btn btn-secondary btn-sm" style={{ textDecoration: 'none' }}>
-                <ExternalLink size={14} />
-                {lang === 'ar' ? 'معاينة الصفحة' : 'Preview'}
-              </a>
+
+            <div>
+              <label className="form-label" style={{ marginBottom: 8 }}>
+                {lang === 'ar' ? 'أيام الأسبوع (اضغط على أي يوم عشان تخليه إجازة أو يوم عمل):' : 'Weekly Schedule (tap any day to toggle Off / Open):'}
+              </label>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(86px, 1fr))', gap: 8 }}>
+                {(
+                  [
+                    [6, lang === 'ar' ? 'السبت' : 'Sat'],
+                    [0, lang === 'ar' ? 'الأحد' : 'Sun'],
+                    [1, lang === 'ar' ? 'الإثنين' : 'Mon'],
+                    [2, lang === 'ar' ? 'الثلاثاء' : 'Tue'],
+                    [3, lang === 'ar' ? 'الأربعاء' : 'Wed'],
+                    [4, lang === 'ar' ? 'الخميس' : 'Thu'],
+                    [5, lang === 'ar' ? 'الجمعة' : 'Fri'],
+                  ] as const
+                ).map(([dayNum, label]) => {
+                  const isClosed = String(form.closed_days ?? '')
+                    .split(',')
+                    .map((x) => x.trim())
+                    .includes(String(dayNum));
+                  return (
+                    <button
+                      key={dayNum}
+                      type="button"
+                      onClick={() => toggleClosedDay(dayNum)}
+                      style={{
+                        padding: '10px 6px',
+                        borderRadius: 10,
+                        border: `1.5px solid ${isClosed ? '#f3cbd3' : '#d1fae5'}`,
+                        background: isClosed ? '#fff1f2' : '#f0fdf4',
+                        color: isClosed ? '#9f1239' : '#166534',
+                        fontFamily: 'inherit',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        gap: 2,
+                      }}
+                    >
+                      <span style={{ fontSize: '0.86rem', fontWeight: 800 }}>{label}</span>
+                      <span style={{ fontSize: '0.72rem', fontWeight: 700 }}>
+                        {isClosed ? (lang === 'ar' ? 'إجازة' : 'Off') : lang === 'ar' ? 'عمل' : 'Open'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
-          <form className="form-grid" onSubmit={handleSaveSettings}>
-            {/* Hero Image Live Preview + Upload */}
-            <div style={{ background: 'var(--surface-soft)', border: '1px solid var(--border)', borderRadius: 12, padding: 14, display: 'grid', gap: 12 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                <span style={{ fontSize: '0.88rem', fontWeight: 800 }}>
-                  {lang === 'ar' ? 'صورة غلاف العيادة في صفحة الحجز' : 'Clinic Hero Photo'}
-                </span>
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={form.booking_show_hero !== 0}
-                    onChange={(e) => setForm({ ...form, booking_show_hero: e.target.checked ? 1 : 0 })}
-                    style={{ width: 16, height: 16, accentColor: '#4A182B' }}
-                  />
-                  {lang === 'ar' ? 'إظهار صورة الغلاف' : 'Show Hero Photo'}
-                </label>
-              </div>
-
-              {form.booking_show_hero !== 0 && (
-                <div style={{ borderRadius: 10, overflow: 'hidden', height: 165, border: '1px solid var(--border)', background: '#ede6e0' }}>
-                  <img
-                    src={form.booking_hero_image || '/clinic-hero.jpg'}
-                    alt="Clinic hero"
-                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                  />
-                </div>
-              )}
-
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => heroUploadRef.current?.click()}>
-                  <ImageIcon size={15} />
-                  {lang === 'ar' ? 'ارفع صورة من جهازك' : 'Upload Photo'}
+          {/* Section 2: Clean Online Booking Controls */}
+          <div className="card" style={{ display: 'grid', gap: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <h3 style={{ fontSize: '1rem', fontWeight: 800 }}>
+                {lang === 'ar' ? 'إعدادات صفحة الحجز الأونلاين' : 'Online Booking Page'}
+              </h3>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={copyBookingUrl}>
+                  <Copy size={14} />
+                  {lang === 'ar' ? 'نسخ الرابط' : 'Copy Link'}
                 </button>
-                {form.booking_hero_image && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => setForm({ ...form, booking_hero_image: '' })}
-                  >
-                    {lang === 'ar' ? 'استعادة الصورة الافتراضية' : 'Reset Default Photo'}
-                  </button>
-                )}
-                <input
-                  ref={heroUploadRef}
-                  type="file"
-                  accept="image/*"
-                  style={{ display: 'none' }}
-                  onChange={handleHeroFile}
-                />
+                <a href="/book" target="_blank" rel="noreferrer" className="btn btn-secondary btn-sm" style={{ textDecoration: 'none' }}>
+                  <ExternalLink size={14} />
+                  {lang === 'ar' ? 'معاينة' : 'Preview'}
+                </a>
               </div>
             </div>
 
-            {/* Clean Booking Toggles */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border)', background: '#fff', cursor: 'pointer', fontWeight: 700, fontSize: '0.86rem' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--surface-soft)', cursor: 'pointer', fontWeight: 700, fontSize: '0.86rem' }}>
                 <input
                   type="checkbox"
                   checked={form.booking_enabled !== 0}
                   onChange={(e) => setForm({ ...form, booking_enabled: e.target.checked ? 1 : 0 })}
                   style={{ width: 17, height: 17, accentColor: '#4A182B' }}
                 />
-                <span>{lang === 'ar' ? 'تفعيل استقبال الحجوزات أونلاين' : 'Accept Online Bookings'}</span>
+                <span>{lang === 'ar' ? 'استقبال الحجوزات أونلاين' : 'Accept Online Bookings'}</span>
               </label>
 
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border)', background: '#fff', cursor: 'pointer', fontWeight: 700, fontSize: '0.86rem' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--surface-soft)', cursor: 'pointer', fontWeight: 700, fontSize: '0.86rem' }}>
                 <input
                   type="checkbox"
                   checked={form.booking_show_prices !== 0}
                   onChange={(e) => setForm({ ...form, booking_show_prices: e.target.checked ? 1 : 0 })}
                   style={{ width: 17, height: 17, accentColor: '#4A182B' }}
                 />
-                <span>{lang === 'ar' ? 'إظهار الأسعار للعميلات في صفحة الحجز' : 'Show Prices on Booking Page'}</span>
+                <span>{lang === 'ar' ? 'إظهار الأسعار للعميلات' : 'Show Treatment Prices'}</span>
               </label>
             </div>
 
-            {/* Editable Texts */}
             <div className="form-row">
               <div>
-                <label className="form-label">{lang === 'ar' ? 'اسم العيادة (في أعلى الصفحة)' : 'Clinic Name'}</label>
-                <input className="input" value={form.clinic_name} onChange={(e) => setForm({ ...form, clinic_name: e.target.value })} required />
-              </div>
-              <div>
-                <label className="form-label">{lang === 'ar' ? 'رقم واتساب العيادة' : 'Clinic WhatsApp Phone'}</label>
+                <label className="form-label">{lang === 'ar' ? 'رقم واتساب العيادة' : 'Clinic WhatsApp'}</label>
                 <input className="input tabular" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
               </div>
-            </div>
-
-            <div className="form-row">
               <div>
-                <label className="form-label">{lang === 'ar' ? 'العنوان الفرعي تحت الاسم (عربي)' : 'Subtitle (Arabic)'}</label>
-                <input className="input" value={form.tagline_ar} onChange={(e) => setForm({ ...form, tagline_ar: e.target.value })} />
-              </div>
-              <div>
-                <label className="form-label">{lang === 'ar' ? 'العنوان في صفحة الحجز' : 'Clinic Address'}</label>
+                <label className="form-label">{lang === 'ar' ? 'العنوان الظاهر في الحجز' : 'Clinic Address'}</label>
                 <input className="input" value={form.address_ar} onChange={(e) => setForm({ ...form, address_ar: e.target.value })} />
               </div>
             </div>
 
-            <div>
-              <label className="form-label">{lang === 'ar' ? 'رسالة أو تنبيه فوق الجلسات (اختياري — مثلاً: الحضور قبل الموعد بـ 10 دقائق)' : 'Notice Banner (Optional)'}</label>
-              <input
-                className="input"
-                value={form.booking_notice_ar || ''}
-                onChange={(e) => setForm({ ...form, booking_notice_ar: e.target.value })}
-                placeholder={lang === 'ar' ? 'اتركها فارغة لو مش عايز رسالة تنبيه...' : 'Leave blank for no notice...'}
-              />
+            <div className="form-row">
+              <div>
+                <label className="form-label">{lang === 'ar' ? 'تنبيه أعلى الصفحة (اختياري)' : 'Top Notice (Optional)'}</label>
+                <input
+                  className="input"
+                  value={form.booking_notice_ar || ''}
+                  onChange={(e) => setForm({ ...form, booking_notice_ar: e.target.value })}
+                  placeholder={lang === 'ar' ? 'مثلاً: الحضور قبل الموعد بـ 10 دقائق' : 'Optional notice...'}
+                />
+              </div>
+              <div>
+                <label className="form-label">{lang === 'ar' ? 'رسالة بعد تأكيد الحجز (اختياري)' : 'Confirmation Note (Optional)'}</label>
+                <input
+                  className="input"
+                  value={form.booking_confirm_msg_ar || ''}
+                  onChange={(e) => setForm({ ...form, booking_confirm_msg_ar: e.target.value })}
+                  placeholder={lang === 'ar' ? 'مثلاً: سنتواصل معكِ قبل الموعد بيوم' : 'Optional confirmation message...'}
+                />
+              </div>
             </div>
 
-            <div>
-              <label className="form-label">{lang === 'ar' ? 'رسالة تظهر للعميلة بعد تأكيد الحجز (اختياري)' : 'Post-Booking Confirmation Message (Optional)'}</label>
-              <input
-                className="input"
-                value={form.booking_confirm_msg_ar || ''}
-                onChange={(e) => setForm({ ...form, booking_confirm_msg_ar: e.target.value })}
-                placeholder={lang === 'ar' ? 'مثلاً: سيتم التواصل معكِ لتأكيد الموعد قبل الجلسة بيوم...' : 'e.g. We will confirm via WhatsApp...'}
-              />
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, paddingTop: 4 }}>
               <button type="submit" className="btn btn-primary">
                 <Settings size={16} />
-                {lang === 'ar' ? 'حفظ تعديلات صفحة الحجز' : 'Save Booking Page Changes'}
+                {lang === 'ar' ? 'حفظ المواعيد والتعديلات' : 'Save Schedule & Booking Settings'}
               </button>
               {savedMsg && (
                 <span style={{ color: 'var(--emerald)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.88rem' }}>
@@ -404,8 +406,8 @@ export function SettingsCatalogPage({
                 </span>
               )}
             </div>
-          </form>
-        </div>
+          </div>
+        </form>
       ) : tab === 'catalog' ? (
         <div className="card">
           <div className="table-wrap">
