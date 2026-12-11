@@ -7,6 +7,7 @@ import { api } from '../api';
 interface SettingsCatalogPageProps {
   lang: Lang;
   settings: ClinicSettings | null;
+  storageMode: 'turso' | 'local' | 'ephemeral';
   catalog: CatalogItem[];
   onRefreshBootstrap: () => Promise<void>;
 }
@@ -14,6 +15,7 @@ interface SettingsCatalogPageProps {
 export function SettingsCatalogPage({
   lang,
   settings,
+  storageMode,
   catalog,
   onRefreshBootstrap,
 }: SettingsCatalogPageProps) {
@@ -243,6 +245,29 @@ export function SettingsCatalogPage({
         </div>
       ) : (
         <div className="card" style={{ maxWidth: 760 }}>
+          <div
+            style={{
+              marginBottom: 16,
+              padding: '10px 13px',
+              borderRadius: 7,
+              fontSize: '0.82rem',
+              fontWeight: 700,
+              background: storageMode === 'ephemeral' ? 'var(--amber-soft)' : 'var(--emerald-soft)',
+              color: storageMode === 'ephemeral' ? 'var(--amber)' : 'var(--emerald)',
+            }}
+          >
+            {storageMode === 'turso'
+              ? lang === 'ar'
+                ? 'حالة البيانات: متصلة بقاعدة بيانات سحابية دائمة (Turso) — بياناتك محفوظة للأبد ومتزامنة.'
+                : 'Database Status: Connected to Turso Cloud — permanent synced storage.'
+              : storageMode === 'local'
+              ? lang === 'ar'
+                ? 'حالة البيانات: حفظ محلي دائم على جهازك (SQLite) — بياناتك محفوظة بأمان.'
+                : 'Database Status: Persistent Local SQLite storage on this device.'
+              : lang === 'ar'
+              ? 'تنبيه: السيرفر حالياً بدون قاعدة بيانات سحابية — أضف TURSO_DATABASE_URL في إعدادات Vercel للحفظ الدائم.'
+              : 'Notice: Ephemeral serverless mode — add TURSO_DATABASE_URL in Vercel env vars for permanent cloud storage.'}
+          </div>
           <form className="form-grid" onSubmit={handleSaveSettings}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
               <div>

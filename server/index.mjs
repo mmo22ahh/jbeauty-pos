@@ -3,22 +3,33 @@ import cors from 'cors';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { initSchema, seedIfEmpty, seedAppointmentsIfEmpty } from './db.mjs';
+import { ensureReady, storageMode } from './db.mjs';
 import { router } from './routes.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-initSchema();
-seedIfEmpty();
-seedAppointmentsIfEmpty();
-
 export const app = express();
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '15mb' }));
+
+// Guarantee DB schema & seed are initialized before any API request (serverless-safe!)
+app.use('/api', async (_req, _res, next) => {
+  try {
+    await ensureReady();
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
 
 app.use('/api', router);
 
-// Serve built frontend in local / traditional server mode
+app.use((err, _req, res, _next) => {
+  console.error('API Error:', err);
+  res.status(500).json({ error: err?.message || 'Internal Server Error' });
+});
+
+// Serve built frontend in local / desktop server mode
 if (!process.env.VERCEL) {
   const distDir = path.join(__dirname, '..', 'dist');
   if (fs.existsSync(distDir)) {
@@ -30,8 +41,10 @@ if (!process.env.VERCEL) {
   }
 
   const PORT = Number(process.env.PORT || 3456);
-  app.listen(PORT, () => {
-    console.log(`jBeauty Clinic POS server listening on http://localhost:${PORT}`);
+  ensureReady().then(() => {
+    app.listen(PORT, () => {
+      console.log(`jBeauty Clinic POS server (${storageMode}) listening on http://localhost:${PORT}`);
+    });
   });
 }
 

@@ -43,6 +43,7 @@ export function App() {
   };
   const [shift, setShift] = useState<Shift | null>(null);
   const [settings, setSettings] = useState<ClinicSettings | null>(null);
+  const [storageMode, setStorageMode] = useState<'turso' | 'local' | 'ephemeral'>('local');
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
@@ -80,6 +81,7 @@ export function App() {
     const data = await api.getBootstrap();
     setShift(data.shift);
     setSettings(data.settings || null);
+    if (data.storageMode) setStorageMode(data.storageMode);
     setCatalog(data.catalog);
     setStaff(data.staff);
     setClients(data.clients);
@@ -288,6 +290,7 @@ export function App() {
               <SettingsCatalogPage
                 lang={lang}
                 settings={settings}
+                storageMode={storageMode}
                 catalog={catalog}
                 onRefreshBootstrap={loadBootstrap}
               />
