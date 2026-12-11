@@ -76,6 +76,9 @@ export function PosPage({
   }, [heldInvoices]);
   const [discount, setDiscount] = useState<string>('0');
   const [discountMode, setDiscountMode] = useState<'egp' | 'pct'>('egp');
+  const [showDiscountBox, setShowDiscountBox] = useState(false);
+  const [customPaidMode, setCustomPaidMode] = useState(false);
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   const [paidInput, setPaidInput] = useState<string>('');
   const [splitMode, setSplitMode] = useState(false);
@@ -112,6 +115,7 @@ export function PosPage({
     if (prefillAppointment.notes) {
       setNotes(prefillAppointment.notes);
     }
+    setMobileSheetOpen(true);
     onClearPrefill();
   }, [prefillAppointment, catalog, staff]);
 
@@ -524,14 +528,30 @@ export function PosPage({
         </div>
       </div>
 
-      {/* Right: Docked Full-Height Register Panel */}
-      <div className="pos-register-pane">
+      {/* Right: Docked Full-Height Register Panel (Full-Screen Sheet on Mobile) */}
+      <div className={`pos-register-pane ${mobileSheetOpen ? 'mobile-sheet-open' : ''}`}>
         <div className="pos-register-head">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-            <h3 style={{ fontSize: '0.96rem', fontWeight: 800 }}>{t.cartTitle}</h3>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm mobile-sheet-back"
+                onClick={() => setMobileSheetOpen(false)}
+              >
+                {lang === 'ar' ? '→ الخدمات' : '← Services'}
+              </button>
+              <h3 style={{ fontSize: '1.02rem', fontWeight: 800 }}>{t.cartTitle}</h3>
+            </div>
             <div style={{ display: 'flex', gap: 6 }}>
               {cart.length > 0 && (
-                <button type="button" className="btn btn-secondary btn-sm" onClick={holdCurrentInvoice}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    holdCurrentInvoice();
+                    setMobileSheetOpen(false);
+                  }}
+                >
                   {lang === 'ar' ? 'تعليق' : 'Hold'}
                 </button>
               )}
@@ -812,48 +832,73 @@ export function PosPage({
           )}
         </div>
 
-        {/* Clean Pinned Checkout Footer */}
+        {/* Clean Senior-Friendly Payment Card Footer */}
         <div className="pos-register-foot">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-              {lang === 'ar' ? 'الخصم' : 'Discount'}
-            </span>
-            <div style={{ display: 'flex', alignItems: 'center', border: '1px solid var(--border-strong)', borderRadius: 6, background: '#fff', overflow: 'hidden' }}>
-              <input
-                type="number"
-                min={0}
-                className="tabular"
-                style={{ width: 72, border: 'none', outline: 'none', padding: '5px 8px', textAlign: 'end', fontFamily: 'inherit', fontSize: '0.84rem', fontWeight: 600 }}
-                value={discount}
-                onChange={(e) => setDiscount(e.target.value)}
-              />
-              <button
-                type="button"
-                onClick={() => setDiscountMode((m) => (m === 'egp' ? 'pct' : 'egp'))}
-                style={{ border: 'none', borderInlineStart: '1px solid var(--border)', background: 'var(--surface-soft)', padding: '5px 9px', fontSize: '0.76rem', fontWeight: 700, color: 'var(--accent)', cursor: 'pointer', fontFamily: 'inherit' }}
-              >
-                {discountMode === 'egp' ? t.currency : '%'}
-              </button>
+          {/* Hero Total Banner + Collapsible Discount */}
+          <div className="pay-total-banner">
+            <div>
+              <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+                {t.total}
+                {taxAmount > 0 ? ` (${lang === 'ar' ? 'شامل الضريبة' : 'incl. tax'})` : ''}
+              </div>
+              <div className="tabular" style={{ fontWeight: 800, fontSize: '1.52rem', color: '#4A182B', lineHeight: 1.15 }}>
+                {formatMoney(total, lang)}
+              </div>
+              {discountNum > 0 && (
+                <div className="tabular" style={{ fontSize: '0.75rem', color: 'var(--emerald)', fontWeight: 700, marginTop: 2 }}>
+                  {lang === 'ar' ? `تم خصم ${formatMoney(discountNum, lang)}` : `Discount: -${formatMoney(discountNum, lang)}`}
+                </div>
+              )}
             </div>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              style={{ background: '#fff' }}
+              onClick={() => setShowDiscountBox((v) => !v)}
+            >
+              {showDiscountBox
+                ? lang === 'ar'
+                  ? 'إخفاء الخصم'
+                  : 'Hide Discount'
+                : discountNum > 0
+                  ? lang === 'ar'
+                    ? 'تعديل الخصم'
+                    : 'Edit Discount'
+                  : lang === 'ar'
+                    ? '+ إضافة خصم'
+                    : '+ Discount'}
+            </button>
           </div>
 
-          {taxAmount > 0 && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-              <span>{t.tax} ({taxRate}%)</span>
-              <span className="tabular">+ {formatMoney(taxAmount, lang)}</span>
+          {showDiscountBox && (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, background: '#fff', padding: '8px 10px', borderRadius: 9, border: '1px solid var(--border-strong)' }}>
+              <span style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+                {lang === 'ar' ? 'قيمة الخصم' : 'Discount'}
+              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <input
+                  type="number"
+                  min={0}
+                  className="input tabular"
+                  style={{ width: 96, minHeight: 36, padding: '5px 8px', textAlign: 'end', fontWeight: 800 }}
+                  value={discount}
+                  onChange={(e) => setDiscount(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setDiscountMode((m) => (m === 'egp' ? 'pct' : 'egp'))}
+                >
+                  {discountMode === 'egp' ? t.currency : '%'}
+                </button>
+              </div>
             </div>
           )}
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', padding: '8px 0 4px', borderTop: '1px solid var(--border-strong)' }}>
-            <span style={{ fontWeight: 800, fontSize: '0.94rem' }}>{t.total}</span>
-            <span className="tabular" style={{ fontWeight: 800, fontSize: '1.3rem', color: '#4A182B' }}>
-              {formatMoney(total, lang)}
-            </span>
-          </div>
-
           {!splitMode ? (
             <>
-              <div className="pay-methods">
+              {/* 2x2 Big Tactile Payment Method Cards */}
+              <div className="pay-grid-2x2">
                 {(
                   [
                     ['cash', lang === 'ar' ? 'كاش' : 'Cash'],
@@ -865,7 +910,7 @@ export function PosPage({
                   <button
                     key={method}
                     type="button"
-                    className={`pay-btn ${paymentMethod === method ? 'active' : ''}`}
+                    className={`pay-tile ${paymentMethod === method ? 'active' : ''}`}
                     onClick={() => setPaymentMethod(method)}
                   >
                     {label}
@@ -873,58 +918,84 @@ export function PosPage({
                 ))}
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-                  {lang === 'ar' ? 'المدفوع' : 'Paid'}
-                </span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              {/* Clear Full-Width Split Payment Button */}
+              <button
+                type="button"
+                className="pay-split-toggle"
+                onClick={() => {
+                  const half = Math.floor(total / 2);
+                  const rest = Math.max(0, total - half);
+                  setSplitLines([
+                    { method: 'cash', amount: total > 0 ? String(half) : '' },
+                    { method: 'visa', amount: total > 0 ? String(rest) : '' },
+                  ]);
+                  setCustomPaidMode(false);
+                  setPaidInput('');
+                  setSplitMode(true);
+                }}
+              >
+                {lang === 'ar' ? 'تقسيم الدفع على وسيلتين (مثلاً نص كاش + نص فيزا)' : 'Split Payment (e.g. Cash + Visa / InstaPay)'}
+              </button>
+
+              {/* Simple Full vs Custom/Partial Toggle */}
+              <div className="pay-mode-tabs">
+                <button
+                  type="button"
+                  className={`pay-mode-tab ${!customPaidMode ? 'active' : ''}`}
+                  onClick={() => {
+                    setCustomPaidMode(false);
+                    setPaidInput('');
+                  }}
+                >
+                  {lang === 'ar' ? 'دفع المبلغ كامل' : 'Full Payment'}
+                </button>
+                <button
+                  type="button"
+                  className={`pay-mode-tab ${customPaidMode ? 'active' : ''}`}
+                  onClick={() => setCustomPaidMode(true)}
+                >
+                  {lang === 'ar' ? 'دفع جزئي / حساب الباقي' : 'Partial / Change'}
+                </button>
+              </div>
+
+              {customPaidMode && (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, background: '#fff', padding: '8px 12px', borderRadius: 9, border: '1px solid var(--border-strong)' }}>
+                  <span style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--text)' }}>
+                    {lang === 'ar' ? 'المبلغ المستلم الآن' : 'Amount Received'}
+                  </span>
                   <input
                     type="number"
                     min={0}
                     className="input tabular"
-                    style={{ width: 115, padding: '6px 9px', textAlign: 'end', fontWeight: 700 }}
+                    style={{ width: 130, minHeight: 38, padding: '6px 10px', textAlign: 'end', fontWeight: 800 }}
                     placeholder={String(total)}
                     value={paidInput}
                     onChange={(e) => setPaidInput(e.target.value)}
+                    autoFocus
                   />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const half = Math.floor(total / 2);
-                      const rest = Math.max(0, total - half);
-                      setSplitLines([
-                        { method: 'cash', amount: total > 0 ? String(half) : '' },
-                        { method: 'visa', amount: total > 0 ? String(rest) : '' },
-                      ]);
-                      setSplitMode(true);
-                    }}
-                    style={{ background: 'none', border: 'none', color: 'var(--accent)', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap' }}
-                  >
-                    {lang === 'ar' ? 'تقسيم الدفع' : 'Split'}
-                  </button>
                 </div>
-              </div>
+              )}
 
               {changeDue > 0 && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', fontWeight: 700, color: 'var(--emerald)' }}>
-                  <span>{lang === 'ar' ? 'الباقي للعميل' : 'Change Due'}</span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 12px', borderRadius: 8, background: 'var(--emerald-soft)', fontSize: '0.9rem', fontWeight: 800, color: 'var(--emerald)' }}>
+                  <span>{lang === 'ar' ? 'الباقي للعميل (فكة)' : 'Change Due'}</span>
                   <span className="tabular">{formatMoney(changeDue, lang)}</span>
                 </div>
               )}
             </>
           ) : (
-            <div style={{ display: 'grid', gap: 6 }}>
+            <div style={{ display: 'grid', gap: 8, background: '#fff', padding: 12, borderRadius: 10, border: '1.5px solid var(--peony)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)' }}>{t.splitPayment}</span>
+                <span style={{ fontSize: '0.86rem', fontWeight: 800, color: '#4A182B' }}>{t.splitPayment}</span>
                 <button
                   type="button"
+                  className="btn btn-secondary btn-sm"
                   onClick={() => setSplitMode(false)}
-                  style={{ background: 'none', border: 'none', color: 'var(--accent)', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}
                 >
-                  {lang === 'ar' ? 'رجوع' : 'Single'}
+                  {lang === 'ar' ? 'وسيلة واحدة' : 'Single Method'}
                 </button>
               </div>
-              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                 {(
                   [
                     ['cash', 'visa', lang === 'ar' ? 'نص كاش + فيزا' : '50/50 Cash+Visa'],
@@ -936,7 +1007,7 @@ export function PosPage({
                     key={lbl}
                     type="button"
                     className="btn btn-secondary btn-sm"
-                    style={{ fontSize: '0.71rem', padding: '3px 7px' }}
+                    style={{ fontSize: '0.76rem', minHeight: 34, padding: '4px 9px' }}
                     onClick={() => {
                       const half = Math.floor(total / 2);
                       setSplitLines([
@@ -950,7 +1021,7 @@ export function PosPage({
                 ))}
               </div>
               {splitLines.map((sl, idx) => (
-                <div key={idx} style={{ display: 'grid', gridTemplateColumns: splitLines.length > 2 ? '1fr 1fr auto' : '1fr 1fr', gap: 6 }}>
+                <div key={idx} style={{ display: 'grid', gridTemplateColumns: splitLines.length > 2 ? '1fr 1fr auto' : '1fr 1fr', gap: 7 }}>
                   <select
                     className="select"
                     value={sl.method}
@@ -969,6 +1040,7 @@ export function PosPage({
                     type="number"
                     min={0}
                     className="input tabular"
+                    style={{ textAlign: 'end', fontWeight: 800 }}
                     placeholder="0"
                     value={sl.amount}
                     onChange={(e) =>
@@ -1015,28 +1087,71 @@ export function PosPage({
                   </button>
                 )}
               </div>
+              {remaining === 0 && total > 0 && (
+                <div style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--emerald)', textAlign: 'center' }}>
+                  ✓ {lang === 'ar' ? 'المبلغ المقسّم مطابق للإجمالي بالكامل' : 'Split matches total'}
+                </div>
+              )}
             </div>
           )}
 
           {remaining > 0 && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', fontWeight: 700, color: 'var(--rose)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 12px', borderRadius: 8, background: 'var(--rose-soft)', fontSize: '0.88rem', fontWeight: 800, color: 'var(--rose)' }}>
               <span>{t.remaining}</span>
               <span className="tabular">{formatMoney(remaining, lang)}</span>
             </div>
           )}
 
-          {error && <div style={{ color: 'var(--rose)', fontSize: '0.8rem', fontWeight: 700 }}>{error}</div>}
+          {error && <div style={{ color: 'var(--rose)', fontSize: '0.84rem', fontWeight: 800 }}>{error}</div>}
 
           <button
             className="btn btn-primary"
-            style={{ width: '100%', padding: '12px', fontSize: '0.94rem', marginTop: 2 }}
+            style={{ width: '100%', minHeight: 52, fontSize: '1.02rem', borderRadius: 10 }}
             disabled={cart.length === 0 || submitting}
-            onClick={handleCheckout}
+            onClick={async () => {
+              await handleCheckout();
+              setMobileSheetOpen(false);
+              setCustomPaidMode(false);
+              setShowDiscountBox(false);
+            }}
           >
-            {submitting ? t.processing : lang === 'ar' ? 'إصدار الفاتورة' : 'Issue Invoice'}
+            {submitting
+              ? t.processing
+              : cart.length > 0
+                ? `${lang === 'ar' ? 'إصدار الفاتورة' : 'Issue Invoice'} — ${formatMoney(total, lang)}`
+                : lang === 'ar'
+                  ? 'اختر خدمة لإصدار الفاتورة'
+                  : 'Select a service'}
           </button>
         </div>
       </div>
+
+      {/* Mobile Floating Checkout Bar (visible <= 768px when sheet is closed) */}
+      {!mobileSheetOpen && (
+        <div className="mobile-cart-bar" onClick={() => setMobileSheetOpen(true)}>
+          <div>
+            <div style={{ fontSize: '0.78rem', opacity: 0.88 }}>
+              {cart.length === 0
+                ? lang === 'ar'
+                  ? 'اضغط على أي خدمة لإضافتها'
+                  : 'Tap any service to add'
+                : lang === 'ar'
+                  ? `${cart.reduce((s, l) => s + l.qty, 0)} بند في الفاتورة`
+                  : `${cart.reduce((s, l) => s + l.qty, 0)} items in bill`}
+            </div>
+            <div className="tabular" style={{ fontSize: '1.15rem', fontWeight: 800 }}>
+              {formatMoney(total, lang)}
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn"
+            style={{ background: '#F4C9D6', color: '#4A182B', minHeight: 42, padding: '8px 16px', fontSize: '0.92rem' }}
+          >
+            {lang === 'ar' ? 'مراجعة والدفع ←' : 'Checkout →'}
+          </button>
+        </div>
+      )}
 
       {/* Quick Add Client Modal */}
       {showNewClient && (
