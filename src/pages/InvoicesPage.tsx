@@ -153,6 +153,14 @@ export function InvoicesPage({ lang, role, onViewInvoice, onRefreshBootstrap }: 
                   <tr key={inv.id} style={{ opacity: inv.is_refunded ? 0.55 : 1 }}>
                     <td className="tabular" style={{ fontWeight: 700 }}>
                       {inv.invoice_no}
+                      {inv.offline_pending ? (
+                        <span
+                          className="badge"
+                          style={{ marginInlineStart: 6, background: '#FEF3C7', color: '#92400E', borderColor: '#FDE68A' }}
+                        >
+                          {lang === 'ar' ? 'أوفلاين — في انتظار الرفع' : 'Offline — Pending Sync'}
+                        </span>
+                      ) : null}
                       {inv.is_refunded ? <span className="badge badge-unpaid" style={{ marginInlineStart: 6 }}>{t.refundedBadge}</span> : null}
                     </td>
                     <td>

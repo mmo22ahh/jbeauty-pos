@@ -1,15 +1,102 @@
+import {
+  enqueueOfflineMutation,
+  getCachedResponse,
+  getPendingOfflineInvoices,
+  isNetworkError,
+  setCachedResponse,
+  setOnlineStatus,
+} from './offlineSync';
+
 const BASE = '/api';
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json' },
-    ...options,
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error(err.error || 'Request failed');
+  const method = (options?.method || 'GET').toUpperCase();
+  const isGet = method === 'GET';
+  const canQueueOffline =
+    !isGet &&
+    !path.startsWith('/auth/') &&
+    !path.startsWith('/admin/github-') &&
+    !path.startsWith('/admin/restore');
+
+  // If browser already knows it's offline, handle immediately without hanging
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    setOnlineStatus(false);
+    if (isGet) {
+      return serveOfflineGet<T>(path);
+    }
+    if (canQueueOffline) {
+      const parsedBody = options?.body ? JSON.parse(String(options.body)) : undefined;
+      return enqueueOfflineMutation(method, path, parsedBody) as T;
+    }
+    throw new Error('لا يوجد اتصال بالإنترنت حالياً');
   }
-  return res.json();
+
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), isGet ? 10000 : 12000);
+    const res = await fetch(`${BASE}${path}`, {
+      headers: { 'Content-Type': 'application/json' },
+      ...options,
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+    setOnlineStatus(true);
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: res.statusText }));
+      throw new Error(err.error || 'Request failed');
+    }
+
+    const data = await res.json();
+    if (isGet) {
+      setCachedResponse(path, data);
+      if (path.startsWith('/invoices') && Array.isArray(data)) {
+        const pending = getPendingOfflineInvoices();
+        if (pending.length > 0) return [...pending, ...data] as T;
+      }
+    }
+    return data;
+  } catch (err: any) {
+    if (isNetworkError(err)) {
+      setOnlineStatus(false);
+      if (isGet) {
+        return serveOfflineGet<T>(path);
+      }
+      if (canQueueOffline) {
+        const parsedBody = options?.body ? JSON.parse(String(options.body)) : undefined;
+        return enqueueOfflineMutation(method, path, parsedBody) as T;
+      }
+    }
+    throw err;
+  }
+}
+
+function serveOfflineGet<T>(path: string): T {
+  // Handle viewing an offline-created invoice directly
+  if (path.startsWith('/invoices/')) {
+    const idNum = Number(path.split('/')[2]);
+    const offlineMatch = getPendingOfflineInvoices().find((inv) => Number(inv.id) === idNum);
+    if (offlineMatch) return offlineMatch as T;
+  }
+
+  const cached = getCachedResponse<any>(path);
+  if (cached !== null) {
+    if (path.startsWith('/invoices') && Array.isArray(cached)) {
+      const pending = getPendingOfflineInvoices();
+      if (pending.length > 0) return [...pending, ...cached] as T;
+    }
+    return cached as T;
+  }
+
+  // Fallback for filtered lists when offline: try base endpoint cache
+  const basePath = path.split('?')[0];
+  const baseCached = getCachedResponse<any>(basePath);
+  if (baseCached !== null) return baseCached as T;
+
+  if (path.startsWith('/invoices')) {
+    return getPendingOfflineInvoices() as T;
+  }
+  throw new Error('لا يوجد اتصال بالإنترنت — البيانات غير مخزنة محلياً بعد');
 }
 
 export const api = {

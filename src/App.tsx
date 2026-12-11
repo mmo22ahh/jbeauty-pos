@@ -11,6 +11,12 @@ import {
   UserRole,
 } from './types';
 import { api } from './api';
+import {
+  flushOfflineQueue,
+  getOfflineState,
+  OfflineState,
+  startOfflineSyncEngine,
+} from './offlineSync';
 import { translations } from './i18n';
 import { PageKey, Sidebar } from './components/Sidebar';
 import { ReceiptModal } from './components/ReceiptModal';
@@ -55,6 +61,7 @@ export function App() {
   const [invoicesCount, setInvoicesCount] = useState(0);
   const [receiptInvoice, setReceiptInvoice] = useState<Invoice | null>(null);
   const [prefillAppointment, setPrefillAppointment] = useState<Appointment | null>(null);
+  const [offlineState, setOfflineState] = useState<OfflineState>(() => getOfflineState());
 
   // PIN Switch Modal
   const [showPinModal, setShowPinModal] = useState(false);
@@ -101,11 +108,35 @@ export function App() {
 
   useEffect(() => {
     if (!isPublicBookingRoute) {
-      loadBootstrap();
+      startOfflineSyncEngine();
+      const onState = (e: Event) => {
+        const ce = e as CustomEvent<OfflineState>;
+        if (ce.detail) setOfflineState(ce.detail);
+      };
+      const onSyncDone = (e: Event) => {
+        const ce = e as CustomEvent<{ syncedCount: number }>;
+        const count = ce.detail?.syncedCount || 0;
+        if (count > 0) {
+          notify(
+            lang === 'ar'
+              ? `تم رفع ومزامنة ${count} عملية محفوظة أوفلاين إلى السيرفر وكل الأجهزة!`
+              : `Synced ${count} offline transactions to server and all devices!`
+          );
+          loadBootstrap().catch(() => {});
+        }
+      };
+      window.addEventListener('jbeauty-offline-state', onState);
+      window.addEventListener('jbeauty-sync-completed', onSyncDone);
+
+      loadBootstrap().catch(() => {});
       const timer = setInterval(() => {
         loadBootstrap().catch(() => {});
       }, 15000);
-      return () => clearInterval(timer);
+      return () => {
+        clearInterval(timer);
+        window.removeEventListener('jbeauty-offline-state', onState);
+        window.removeEventListener('jbeauty-sync-completed', onSyncDone);
+      };
     }
   }, [isPublicBookingRoute]);
 
@@ -177,6 +208,56 @@ export function App() {
       />
 
       <main className={`main-content ${page === 'pos' ? 'pos-mode' : ''}`}>
+        {(!offlineState.isOnline || offlineState.pendingCount > 0) && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              flexWrap: 'wrap',
+              padding: '9px 14px',
+              marginBottom: page === 'pos' ? 0 : 12,
+              background: !offlineState.isOnline ? '#FFFBEB' : '#FDF2F6',
+              border: `1px solid ${!offlineState.isOnline ? '#FDE68A' : '#F4C9D6'}`,
+              borderRadius: page === 'pos' ? 0 : 10,
+              color: !offlineState.isOnline ? '#92400E' : '#4A182B',
+              fontSize: '0.84rem',
+              fontWeight: 700,
+            }}
+          >
+            <div>
+              {!offlineState.isOnline
+                ? lang === 'ar'
+                  ? 'وضع أوفلاين (بدون إنترنت) — كل فواتيرك وبياناتك بتتحفظ على الجهاز وهتترفع تلقائياً لكل الأجهزة أول ما النت يرجع'
+                  : 'Offline Mode — All invoices & data are saved on this device and will auto-sync once internet returns'
+                : offlineState.isSyncing
+                  ? lang === 'ar'
+                    ? `جاري رفع ومزامنة ${offlineState.pendingCount} عمليات إلى السيرفر...`
+                    : `Syncing ${offlineState.pendingCount} offline items to server...`
+                  : lang === 'ar'
+                    ? `يوجد ${offlineState.pendingCount} عمليات محفوظة أوفلاين في انتظار الرفع إلى السيرفر`
+                    : `${offlineState.pendingCount} offline items waiting to sync`}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              {offlineState.pendingCount > 0 && (
+                <span className="badge tabular" style={{ background: '#fff', color: '#4A182B' }}>
+                  {lang === 'ar' ? `في الانتظار: ${offlineState.pendingCount}` : `Pending: ${offlineState.pendingCount}`}
+                </span>
+              )}
+              {offlineState.pendingCount > 0 && !offlineState.isSyncing && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => flushOfflineQueue().catch(() => {})}
+                >
+                  {lang === 'ar' ? 'مزامنة الآن' : 'Sync Now'}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         {page === 'pos' && (
           <PosPage
             lang={lang}

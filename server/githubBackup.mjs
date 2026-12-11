@@ -527,6 +527,21 @@ export function scheduleAutoBackup(reason = 'auto') {
   }, 6000);
 }
 
+// When running locally, automatically retry failed GitHub pushes every 60s once internet returns
+if (!process.env.VERCEL) {
+  setInterval(async () => {
+    if (isSyncing) return;
+    try {
+      const s = await dbGet('SELECT github_backup_enabled, last_backup_status FROM clinic_settings WHERE id = 1');
+      if (s?.github_backup_enabled !== 0 && String(s?.last_backup_status || '').startsWith('error:')) {
+        await runBackupAndSync({ manual: false, reason: 'reconnect-retry' });
+      }
+    } catch {
+      // ignore
+    }
+  }, 60000);
+}
+
 export async function getSyncStatus() {
   const [settings, cRow, iRow, aRow, pRow] = await Promise.all([
     dbGet('SELECT * FROM clinic_settings WHERE id = 1'),
