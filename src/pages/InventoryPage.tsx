@@ -11,7 +11,10 @@ interface InventoryPageProps {
 
 export function InventoryPage({ lang, onRefreshBootstrap }: InventoryPageProps) {
   const t = translations[lang];
+  const isRtl = lang === 'ar';
   const [items, setItems] = useState<InventoryItem[]>([]);
+  const [logs, setLogs] = useState<any[]>([]);
+  const [invView, setInvView] = useState<'stock' | 'logs'>('stock');
   const [filter, setFilter] = useState<'all' | 'consumable' | 'retail'>('all');
   const [showAdd, setShowAdd] = useState(false);
   const [editingItem, setEditingItem] = useState<InventoryItem | null>(null);
@@ -30,7 +33,9 @@ export function InventoryPage({ lang, onRefreshBootstrap }: InventoryPageProps) 
   const [expiry, setExpiry] = useState('');
 
   const load = async () => {
-    setItems(await api.getInventory());
+    const [invRows, logRows] = await Promise.all([api.getInventory(), api.getInventoryLogs()]);
+    setItems(invRows);
+    setLogs(logRows);
   };
 
   useEffect(() => {
@@ -112,13 +117,22 @@ export function InventoryPage({ lang, onRefreshBootstrap }: InventoryPageProps) 
   };
 
   const visible = items.filter((i) => filter === 'all' || i.item_type === filter);
+  const totalCostValuation = items.reduce(
+    (sum, i) => sum + Number(i.stock_qty || 0) * Number(i.cost_price || 0),
+    0
+  );
+  const in60Days = new Date(Date.now() + 60 * 86400000).toISOString().slice(0, 10);
 
   return (
     <div>
       <div className="page-header">
         <div>
           <h2>{t.inventoryTitle}</h2>
-          <p>{t.inventorySub}</p>
+          <p>
+            {isRtl
+              ? `إجمالي قيمة المخزون بالتكلفة: ${totalCostValuation.toLocaleString('ar-EG')} ج.م`
+              : `Total Inventory Cost Value: ${totalCostValuation.toLocaleString('en-EG')} EGP`}
+          </p>
         </div>
         <button className="btn btn-primary" onClick={openAddModal}>
           <PackagePlus size={16} />
@@ -126,7 +140,58 @@ export function InventoryPage({ lang, onRefreshBootstrap }: InventoryPageProps) 
         </button>
       </div>
 
-      <div className="card">
+      <div className="subtabs">
+        <button className={`subtab ${invView === 'stock' ? 'active' : ''}`} onClick={() => setInvView('stock')}>
+          {isRtl ? `الأرصدة الحالية (${items.length})` : `Current Stock (${items.length})`}
+        </button>
+        <button className={`subtab ${invView === 'logs' ? 'active' : ''}`} onClick={() => setInvView('logs')}>
+          {isRtl ? `دفتر حركة المخزون (${logs.length})` : `Stock Movement Log (${logs.length})`}
+        </button>
+      </div>
+
+      {invView === 'logs' ? (
+        <div className="card">
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>{t.date}</th>
+                  <th>{t.item}</th>
+                  <th>{isRtl ? 'الحركة' : 'Change'}</th>
+                  <th>{isRtl ? 'الرصيد بعد' : 'Balance After'}</th>
+                  <th>{isRtl ? 'السبب' : 'Reason'}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {logs.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 26 }}>
+                      {isRtl ? 'لا توجد حركات مخزون مسجلة بعد.' : 'No stock movements recorded yet.'}
+                    </td>
+                  </tr>
+                ) : (
+                  logs.map((l) => (
+                    <tr key={l.id}>
+                      <td className="tabular" style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                        {l.created_at}
+                      </td>
+                      <td style={{ fontWeight: 700 }}>{isRtl ? l.name_ar : l.name_en}</td>
+                      <td className="tabular" style={{ fontWeight: 800, color: l.delta > 0 ? 'var(--emerald)' : 'var(--rose)' }}>
+                        {l.delta > 0 ? `+${l.delta}` : l.delta} {isRtl ? l.unit_ar : l.unit_en}
+                      </td>
+                      <td className="tabular" style={{ fontWeight: 700 }}>
+                        {l.balance_after}
+                      </td>
+                      <td style={{ color: 'var(--text-muted)' }}>{l.reason}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <div className="card">
         <div className="pills" style={{ marginBottom: 14 }}>
           <button className={`pill ${filter === 'all' ? 'active' : ''}`} onClick={() => setFilter('all')}>
             {t.all}
@@ -173,7 +238,21 @@ export function InventoryPage({ lang, onRefreshBootstrap }: InventoryPageProps) 
                       </span>
                     </td>
                     <td className="tabular">{item.min_stock}</td>
-                    <td className="tabular">{item.expiry_date || '—'}</td>
+                    <td className="tabular">
+                      {item.expiry_date ? (
+                        <span
+                          style={{
+                            color: item.expiry_date <= in60Days ? 'var(--rose)' : 'var(--text)',
+                            fontWeight: item.expiry_date <= in60Days ? 700 : 500,
+                          }}
+                        >
+                          {item.expiry_date}
+                          {item.expiry_date <= in60Days ? (isRtl ? ' (قرب ينتهي)' : ' (Expiring)') : ''}
+                        </span>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
                     <td style={{ textAlign: 'end' }}>
                       <div style={{ display: 'inline-flex', gap: 6 }}>
                         <button className="btn btn-secondary btn-sm" onClick={() => adjust(item.id, -1)}>
@@ -197,6 +276,7 @@ export function InventoryPage({ lang, onRefreshBootstrap }: InventoryPageProps) 
           </table>
         </div>
       </div>
+      )}
 
       {showAdd && (
         <div className="modal-backdrop" onClick={() => setShowAdd(false)}>

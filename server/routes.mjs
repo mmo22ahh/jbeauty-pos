@@ -9,6 +9,18 @@ async function getActiveShift() {
   return dbGet("SELECT * FROM shifts WHERE status = 'open' ORDER BY id DESC LIMIT 1");
 }
 
+async function adjustStockWithLog(inventoryItemId, delta, reason) {
+  if (!inventoryItemId || !delta) return;
+  await dbRun('UPDATE inventory_items SET stock_qty = MAX(0, stock_qty + ?) WHERE id = ?', [delta, inventoryItemId]);
+  const updated = await dbGet('SELECT stock_qty FROM inventory_items WHERE id = ?', [inventoryItemId]);
+  if (updated) {
+    await dbRun(
+      'INSERT INTO inventory_logs (inventory_item_id, delta, balance_after, reason) VALUES (?, ?, ?, ?)',
+      [inventoryItemId, delta, Number(updated.stock_qty || 0), reason]
+    );
+  }
+}
+
 async function generateInvoiceNo() {
   const year = new Date().getFullYear();
   const row = await dbGet('SELECT MAX(id) as maxId FROM invoices');
@@ -102,7 +114,7 @@ router.put(
       `UPDATE clinic_settings
        SET clinic_name = ?, tagline_ar = ?, tagline_en = ?, phone = ?, address_ar = ?, address_en = ?,
            receipt_footer_ar = ?, receipt_footer_en = ?, tax_rate = ?, open_hour = ?, close_hour = ?,
-           admin_pin = ?, cashier_pin = ?
+           closed_days = ?, admin_pin = ?, cashier_pin = ?
        WHERE id = 1`,
       [
         String(s.clinic_name || 'jBeauty').trim(),
@@ -116,6 +128,7 @@ router.put(
         Number(s.tax_rate) || 0,
         Number(s.open_hour) || 12,
         Number(s.close_hour) || 21,
+        String(s.closed_days ?? '5').trim(),
         String(s.admin_pin || '1234').trim(),
         String(s.cashier_pin || '0000').trim(),
       ]
@@ -151,6 +164,10 @@ router.get(
       topServices,
       lowStock,
       recentInvoices,
+      payByDay,
+      expByDay,
+      expiringSoon,
+      dueFollowups,
     ] = await Promise.all([
       getActiveShift(),
       dbGet('SELECT COALESCE(SUM(amount), 0) as total FROM invoice_payments'),
@@ -187,7 +204,44 @@ router.get(
          ORDER BY i.id DESC
          LIMIT 8`
       ),
+      dbAll(
+        `SELECT date(created_at) as d, COALESCE(SUM(amount), 0) as total
+         FROM invoice_payments
+         WHERE date(created_at) >= date('now', 'localtime', '-13 days')
+         GROUP BY date(created_at)`
+      ),
+      dbAll(
+        `SELECT date(created_at) as d, COALESCE(SUM(amount), 0) as total
+         FROM expenses
+         WHERE date(created_at) >= date('now', 'localtime', '-13 days')
+         GROUP BY date(created_at)`
+      ),
+      dbAll(
+        `SELECT * FROM inventory_items
+         WHERE expiry_date != '' AND date(expiry_date) <= date('now', 'localtime', '+60 days')
+         ORDER BY expiry_date ASC`
+      ),
+      dbAll(
+        `SELECT cr.*, c.name as client_name, c.phone as client_phone
+         FROM clinical_records cr
+         JOIN clients c ON c.id = cr.client_id
+         WHERE cr.followup_date != '' AND cr.followup_done = 0 AND date(cr.followup_date) <= date('now', 'localtime', '+7 days')
+         ORDER BY cr.followup_date ASC
+         LIMIT 10`
+      ),
     ]);
+
+    const payMap = new Map(payByDay.map((r) => [r.d, Number(r.total || 0)]));
+    const expMap = new Map(expByDay.map((r) => [r.d, Number(r.total || 0)]));
+    const dailySeries = [];
+    for (let i = 13; i >= 0; i--) {
+      const dt = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
+      dailySeries.push({
+        date: dt,
+        revenue: payMap.get(dt) || 0,
+        expenses: expMap.get(dt) || 0,
+      });
+    }
 
     res.json({
       shift,
@@ -199,10 +253,14 @@ router.get(
         clientsCount: Number(clientsCountRow?.c || 0),
         totalCommissions: Number(totalCommissionsRow?.total || 0),
         totalExpenses: Number(totalExpensesRow?.total || 0),
+        netProfit: Number(revenueRow?.total || 0) - Number(totalExpensesRow?.total || 0),
       },
       paymentBreakdown,
       topServices,
       lowStock,
+      expiringSoon,
+      dueFollowups,
+      dailySeries,
       recentInvoices,
     });
   })
@@ -228,14 +286,19 @@ router.get(
 router.post(
   '/clients',
   asyncHandler(async (req, res) => {
-    const { name, phone, notes = '', allergies = '' } = req.body;
+    const { name, phone, skin_type = '', medical_alerts = '', notes = '', allergies = '' } = req.body;
     if (!name || !phone) return res.status(400).json({ error: 'Name and phone are required' });
-    const info = await dbRun('INSERT INTO clients (name, phone, notes, allergies) VALUES (?, ?, ?, ?)', [
-      String(name).trim(),
-      String(phone).trim(),
-      String(notes).trim(),
-      String(allergies).trim(),
-    ]);
+    const info = await dbRun(
+      'INSERT INTO clients (name, phone, skin_type, medical_alerts, notes, allergies) VALUES (?, ?, ?, ?, ?, ?)',
+      [
+        String(name).trim(),
+        String(phone).trim(),
+        String(skin_type).trim(),
+        String(medical_alerts).trim(),
+        String(notes).trim(),
+        String(allergies).trim(),
+      ]
+    );
     res.status(201).json(await dbGet('SELECT * FROM clients WHERE id = ?', [info.lastInsertRowid]));
   })
 );
@@ -244,14 +307,19 @@ router.put(
   '/clients/:id',
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
-    const { name, phone, notes = '', allergies = '' } = req.body;
-    await dbRun('UPDATE clients SET name = ?, phone = ?, notes = ?, allergies = ? WHERE id = ?', [
-      String(name).trim(),
-      String(phone).trim(),
-      String(notes).trim(),
-      String(allergies).trim(),
-      id,
-    ]);
+    const { name, phone, skin_type = '', medical_alerts = '', notes = '', allergies = '' } = req.body;
+    await dbRun(
+      'UPDATE clients SET name = ?, phone = ?, skin_type = ?, medical_alerts = ?, notes = ?, allergies = ? WHERE id = ?',
+      [
+        String(name).trim(),
+        String(phone).trim(),
+        String(skin_type).trim(),
+        String(medical_alerts).trim(),
+        String(notes).trim(),
+        String(allergies).trim(),
+        id,
+      ]
+    );
     res.json(await dbGet('SELECT * FROM clients WHERE id = ?', [id]));
   })
 );
@@ -271,7 +339,7 @@ router.get(
     const client = await dbGet('SELECT * FROM clients WHERE id = ?', [id]);
     if (!client) return res.status(404).json({ error: 'Client not found' });
 
-    const [invoices, packages, redemptions] = await Promise.all([
+    const [invoices, packages, redemptions, clinicalRecords] = await Promise.all([
       dbAll('SELECT * FROM invoices WHERE client_id = ? ORDER BY id DESC', [id]),
       dbAll('SELECT * FROM client_packages WHERE client_id = ? ORDER BY id DESC', [id]),
       dbAll(
@@ -283,8 +351,85 @@ router.get(
          ORDER BY sr.id DESC`,
         [id]
       ),
+      dbAll(
+        `SELECT cr.*, s.name_ar as staff_name_ar, s.name_en as staff_name_en
+         FROM clinical_records cr
+         LEFT JOIN staff s ON s.id = cr.staff_id
+         WHERE cr.client_id = ?
+         ORDER BY cr.visit_date DESC, cr.id DESC`,
+        [id]
+      ),
     ]);
-    res.json({ client, invoices, packages, redemptions });
+    res.json({ client, invoices, packages, redemptions, clinicalRecords });
+  })
+);
+
+// --- CLINICAL RECORDS & FOLLOW-UPS ---
+router.post(
+  '/clients/:id/clinical',
+  asyncHandler(async (req, res) => {
+    const clientId = Number(req.params.id);
+    const {
+      staff_id = null,
+      procedure_name,
+      treated_area = '',
+      dosage_settings = '',
+      lot_number = '',
+      notes = '',
+      followup_date = '',
+      visit_date = new Date().toISOString().slice(0, 10),
+    } = req.body;
+    if (!procedure_name) return res.status(400).json({ error: 'Procedure name is required' });
+
+    const info = await dbRun(
+      `INSERT INTO clinical_records (client_id, staff_id, procedure_name, treated_area, dosage_settings, lot_number, notes, followup_date, visit_date)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        clientId,
+        staff_id ? Number(staff_id) : null,
+        String(procedure_name).trim(),
+        String(treated_area).trim(),
+        String(dosage_settings).trim(),
+        String(lot_number).trim(),
+        String(notes).trim(),
+        String(followup_date).trim(),
+        String(visit_date).trim(),
+      ]
+    );
+    res.status(201).json(await dbGet('SELECT * FROM clinical_records WHERE id = ?', [info.lastInsertRowid]));
+  })
+);
+
+router.delete(
+  '/clinical/:id',
+  asyncHandler(async (req, res) => {
+    await dbRun('DELETE FROM clinical_records WHERE id = ?', [Number(req.params.id)]);
+    res.json({ ok: true });
+  })
+);
+
+router.patch(
+  '/clinical/:id/followup-done',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const done = req.body.done ? 1 : 0;
+    await dbRun('UPDATE clinical_records SET followup_done = ? WHERE id = ?', [done, id]);
+    res.json(await dbGet('SELECT * FROM clinical_records WHERE id = ?', [id]));
+  })
+);
+
+router.get(
+  '/followups',
+  asyncHandler(async (_req, res) => {
+    const rows = await dbAll(
+      `SELECT cr.*, c.name as client_name, c.phone as client_phone
+       FROM clinical_records cr
+       JOIN clients c ON c.id = cr.client_id
+       WHERE cr.followup_date != ''
+       ORDER BY cr.followup_done ASC, cr.followup_date ASC
+       LIMIT 100`
+    );
+    res.json(rows);
   })
 );
 
@@ -313,6 +458,7 @@ router.post(
       name_ar,
       name_en,
       price,
+      duration_min = 45,
       sessions_count = 1,
       inventory_item_id = null,
       consumable_qty = 0,
@@ -321,8 +467,8 @@ router.post(
       return res.status(400).json({ error: 'Missing required catalog fields' });
     }
     const info = await dbRun(
-      `INSERT INTO catalog (type, category_ar, category_en, name_ar, name_en, price, sessions_count, inventory_item_id, consumable_qty)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO catalog (type, category_ar, category_en, name_ar, name_en, price, duration_min, sessions_count, inventory_item_id, consumable_qty)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         type,
         category_ar || 'عام',
@@ -330,6 +476,7 @@ router.post(
         String(name_ar).trim(),
         String(name_en).trim(),
         Number(price),
+        Number(duration_min) || 45,
         Number(sessions_count) || 1,
         inventory_item_id ? Number(inventory_item_id) : null,
         Number(consumable_qty) || 0,
@@ -350,6 +497,7 @@ router.put(
       name_ar,
       name_en,
       price,
+      duration_min = 45,
       sessions_count = 1,
       inventory_item_id = null,
       consumable_qty = 0,
@@ -357,7 +505,7 @@ router.put(
     await dbRun(
       `UPDATE catalog
        SET type = ?, category_ar = ?, category_en = ?, name_ar = ?, name_en = ?, price = ?,
-           sessions_count = ?, inventory_item_id = ?, consumable_qty = ?
+           duration_min = ?, sessions_count = ?, inventory_item_id = ?, consumable_qty = ?
        WHERE id = ?`,
       [
         type,
@@ -366,6 +514,7 @@ router.put(
         String(name_ar).trim(),
         String(name_en).trim(),
         Number(price),
+        Number(duration_min) || 45,
         Number(sessions_count) || 1,
         inventory_item_id ? Number(inventory_item_id) : null,
         Number(consumable_qty) || 0,
@@ -586,10 +735,7 @@ router.post(
       );
 
       if (it.inventory_item_id && it.consumable_qty > 0 && it.item_type !== 'package') {
-        await dbRun('UPDATE inventory_items SET stock_qty = MAX(0, stock_qty - ?) WHERE id = ?', [
-          it.consumable_qty * it.qty,
-          it.inventory_item_id,
-        ]);
+        await adjustStockWithLog(it.inventory_item_id, -(it.consumable_qty * it.qty), `فاتورة ${invoiceNo} — ${it.name_ar}`);
       }
 
       if (it.item_type === 'package' && resolvedClientId) {
@@ -666,10 +812,7 @@ router.post(
       if (it.catalog_id && it.item_type !== 'package') {
         const cat = await dbGet('SELECT inventory_item_id, consumable_qty FROM catalog WHERE id = ?', [it.catalog_id]);
         if (cat?.inventory_item_id && cat?.consumable_qty > 0) {
-          await dbRun('UPDATE inventory_items SET stock_qty = stock_qty + ? WHERE id = ?', [
-            cat.consumable_qty * it.qty,
-            cat.inventory_item_id,
-          ]);
+          await adjustStockWithLog(cat.inventory_item_id, cat.consumable_qty * it.qty, `مرتجع فاتورة ${inv.invoice_no}`);
         }
       }
     }
@@ -778,10 +921,7 @@ router.post(
     if (pkg.catalog_id) {
       const cat = await dbGet('SELECT inventory_item_id, consumable_qty FROM catalog WHERE id = ?', [pkg.catalog_id]);
       if (cat?.inventory_item_id && cat?.consumable_qty > 0) {
-        await dbRun('UPDATE inventory_items SET stock_qty = MAX(0, stock_qty - ?) WHERE id = ?', [
-          cat.consumable_qty,
-          cat.inventory_item_id,
-        ]);
+        await adjustStockWithLog(cat.inventory_item_id, -cat.consumable_qty, `جلسة #${nextSession} — ${pkg.package_name_ar}`);
       }
     }
 
@@ -810,10 +950,7 @@ router.post(
     if (pkg.catalog_id) {
       const cat = await dbGet('SELECT inventory_item_id, consumable_qty FROM catalog WHERE id = ?', [pkg.catalog_id]);
       if (cat?.inventory_item_id && cat?.consumable_qty > 0) {
-        await dbRun('UPDATE inventory_items SET stock_qty = stock_qty + ? WHERE id = ?', [
-          cat.consumable_qty,
-          cat.inventory_item_id,
-        ]);
+        await adjustStockWithLog(cat.inventory_item_id, cat.consumable_qty, `تراجع عن جلسة — ${pkg.package_name_ar}`);
       }
     }
 
@@ -977,8 +1114,23 @@ router.post(
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
     const delta = Number(req.body.delta || 0);
-    await dbRun('UPDATE inventory_items SET stock_qty = MAX(0, stock_qty + ?) WHERE id = ?', [delta, id]);
+    const reason = String(req.body.reason || (delta > 0 ? 'توريد / إضافة رصيد' : 'خصم يدوي')).trim();
+    await adjustStockWithLog(id, delta, reason);
     res.json(await dbGet('SELECT * FROM inventory_items WHERE id = ?', [id]));
+  })
+);
+
+router.get(
+  '/inventory/logs',
+  asyncHandler(async (_req, res) => {
+    const rows = await dbAll(
+      `SELECT l.*, inv.name_ar, inv.name_en, inv.unit_ar, inv.unit_en
+       FROM inventory_logs l
+       JOIN inventory_items inv ON inv.id = l.inventory_item_id
+       ORDER BY l.id DESC
+       LIMIT 100`
+    );
+    res.json(rows);
   })
 );
 
@@ -1158,7 +1310,7 @@ router.get(
     const date = String(req.query.date || new Date().toISOString().slice(0, 10));
     const [services, staff, bookedSlots, settings] = await Promise.all([
       dbAll(
-        `SELECT id, type, category_ar, category_en, name_ar, name_en, price, sessions_count
+        `SELECT id, type, category_ar, category_en, name_ar, name_en, price, duration_min, sessions_count
          FROM catalog
          WHERE active = 1 AND type IN ('service', 'package')
          ORDER BY type DESC, category_ar, name_ar`
@@ -1169,7 +1321,7 @@ router.get(
          WHERE appointment_date = ? AND status IN ('pending', 'confirmed')`,
         [date]
       ),
-      dbGet('SELECT clinic_name, tagline_ar, tagline_en, phone, address_ar, address_en, open_hour, close_hour FROM clinic_settings WHERE id = 1'),
+      dbGet('SELECT clinic_name, tagline_ar, tagline_en, phone, address_ar, address_en, open_hour, close_hour, closed_days FROM clinic_settings WHERE id = 1'),
     ]);
 
     res.json({
@@ -1182,6 +1334,7 @@ router.get(
         address_en: settings?.address_en || '',
         open_hour: settings?.open_hour ?? 12,
         close_hour: settings?.close_hour ?? 21,
+        closed_days: settings?.closed_days ?? '5',
       },
       services,
       staff,
@@ -1539,6 +1692,8 @@ router.get(
       appointments,
       expenses,
       treasury_movements,
+      clinical_records,
+      inventory_logs,
     ] = await Promise.all([
       dbAll('SELECT * FROM clinic_settings'),
       dbAll('SELECT * FROM staff'),
@@ -1554,10 +1709,12 @@ router.get(
       dbAll('SELECT * FROM appointments'),
       dbAll('SELECT * FROM expenses'),
       dbAll('SELECT * FROM treasury_movements'),
+      dbAll('SELECT * FROM clinical_records'),
+      dbAll('SELECT * FROM inventory_logs'),
     ]);
 
     res.json({
-      version: 2,
+      version: 3,
       exported_at: new Date().toISOString(),
       clinic_settings,
       staff,
@@ -1573,6 +1730,8 @@ router.get(
       appointments,
       expenses,
       treasury_movements,
+      clinical_records,
+      inventory_logs,
     });
   })
 );
@@ -1586,6 +1745,8 @@ router.post(
     }
 
     const tablesInDeleteOrder = [
+      'clinical_records',
+      'inventory_logs',
       'session_redemptions',
       'client_packages',
       'invoice_payments',

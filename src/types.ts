@@ -14,6 +14,7 @@ export interface ClinicSettings {
   tax_rate: number;
   open_hour: number;
   close_hour: number;
+  closed_days?: string;
   admin_pin: string;
   cashier_pin: string;
 }
@@ -24,12 +25,33 @@ export interface Client {
   id: number;
   name: string;
   phone: string;
+  skin_type?: string;
+  medical_alerts?: string;
   notes: string;
   allergies: string;
   created_at: string;
   balance_due?: number;
   total_spent?: number;
   active_packages?: number;
+}
+
+export interface ClinicalRecord {
+  id: number;
+  client_id: number;
+  staff_id: number | null;
+  staff_name_ar?: string | null;
+  staff_name_en?: string | null;
+  client_name?: string;
+  client_phone?: string;
+  procedure_name: string;
+  treated_area: string;
+  dosage_settings: string;
+  lot_number: string;
+  notes: string;
+  followup_date: string;
+  followup_done: number;
+  visit_date: string;
+  created_at: string;
 }
 
 export interface StaffMember {
@@ -55,6 +77,7 @@ export interface CatalogItem {
   name_ar: string;
   name_en: string;
   price: number;
+  duration_min?: number;
   sessions_count: number;
   inventory_item_id: number | null;
   consumable_qty: number;

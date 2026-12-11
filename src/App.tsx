@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Appointment,
   CatalogItem,
@@ -19,6 +19,7 @@ import { AppointmentsPage } from './pages/AppointmentsPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { PackagesPage } from './pages/PackagesPage';
 import { ClientsPage } from './pages/ClientsPage';
+import { FollowupsPage } from './pages/FollowupsPage';
 import { StaffPage } from './pages/StaffPage';
 import { InventoryPage } from './pages/InventoryPage';
 import { ShiftsPage } from './pages/ShiftsPage';
@@ -30,9 +31,10 @@ import { PublicBookingPage } from './pages/PublicBookingPage';
 export function App() {
   const [lang, setLang] = useState<Lang>('ar');
   const [page, setPage] = useState<PageKey>('pos');
-  const [clientsTab, setClientsTab] = useState<'clients' | 'packages'>('clients');
+  const [clientsTab, setClientsTab] = useState<'clients' | 'packages' | 'followups'>('clients');
   const [ledgerTab, setLedgerTab] = useState<'daily' | 'invoices' | 'shifts' | 'reports'>('daily');
   const [adminTab, setAdminTab] = useState<'catalog' | 'inventory' | 'staff'>('catalog');
+  const prevPendingRef = useRef<number | null>(null);
   const [role, setRole] = useState<UserRole>('admin');
   const [locked, setLocked] = useState(false);
   const [toast, setToast] = useState('');
@@ -86,12 +88,21 @@ export function App() {
     setStaff(data.staff);
     setClients(data.clients);
     setLowStockCount(data.lowStockCount || 0);
-    setPendingBookingsCount(data.pendingBookingsCount || 0);
+    const nextPending = data.pendingBookingsCount || 0;
+    if (prevPendingRef.current !== null && nextPending > prevPendingRef.current) {
+      notify(lang === 'ar' ? 'وصل حجز أونلاين جديد!' : 'New online booking received!');
+    }
+    prevPendingRef.current = nextPending;
+    setPendingBookingsCount(nextPending);
   };
 
   useEffect(() => {
     if (!isPublicBookingRoute) {
       loadBootstrap();
+      const timer = setInterval(() => {
+        loadBootstrap().catch(() => {});
+      }, 15000);
+      return () => clearInterval(timer);
     }
   }, [isPublicBookingRoute]);
 
@@ -175,6 +186,7 @@ export function App() {
         {page === 'appointments' && (
           <AppointmentsPage
             lang={lang}
+            settings={settings}
             catalog={catalog}
             staff={staff}
             clients={clients}
@@ -190,7 +202,7 @@ export function App() {
                 className={`subtab ${clientsTab === 'clients' ? 'active' : ''}`}
                 onClick={() => setClientsTab('clients')}
               >
-                {lang === 'ar' ? 'العملاء والمديونيات' : 'Clients & Balances'}
+                {lang === 'ar' ? 'العملاء والملف الطبي' : 'Clients & Medical File'}
               </button>
               <button
                 className={`subtab ${clientsTab === 'packages' ? 'active' : ''}`}
@@ -198,16 +210,24 @@ export function App() {
               >
                 {lang === 'ar' ? 'باقات الجلسات' : 'Session Packages'}
               </button>
+              <button
+                className={`subtab ${clientsTab === 'followups' ? 'active' : ''}`}
+                onClick={() => setClientsTab('followups')}
+              >
+                {lang === 'ar' ? 'مواعيد المتابعة' : 'Follow-Ups'}
+              </button>
             </div>
-            {clientsTab === 'clients' ? (
+            {clientsTab === 'clients' && (
               <ClientsPage
                 lang={lang}
                 onRefreshBootstrap={loadBootstrap}
                 onViewInvoice={(inv) => setReceiptInvoice(inv)}
               />
-            ) : (
+            )}
+            {clientsTab === 'packages' && (
               <PackagesPage lang={lang} staff={staff} onRefreshBootstrap={loadBootstrap} />
             )}
+            {clientsTab === 'followups' && <FollowupsPage lang={lang} />}
           </div>
         )}
 

@@ -58,6 +58,7 @@ export function SettingsCatalogPage({
   const [nameAr, setNameAr] = useState('');
   const [nameEn, setNameEn] = useState('');
   const [price, setPrice] = useState('1000');
+  const [durationMin, setDurationMin] = useState('45');
   const [sessionsCount, setSessionsCount] = useState('1');
   const [invId, setInvId] = useState('');
   const [consumableQty, setConsumableQty] = useState('0');
@@ -70,6 +71,7 @@ export function SettingsCatalogPage({
     setNameAr('');
     setNameEn('');
     setPrice('1000');
+    setDurationMin('45');
     setSessionsCount('1');
     setInvId('');
     setConsumableQty('0');
@@ -84,6 +86,7 @@ export function SettingsCatalogPage({
     setNameAr(item.name_ar);
     setNameEn(item.name_en);
     setPrice(String(item.price));
+    setDurationMin(String(item.duration_min || 45));
     setSessionsCount(String(item.sessions_count || 1));
     setInvId(item.inventory_item_id ? String(item.inventory_item_id) : '');
     setConsumableQty(String(item.consumable_qty || 0));
@@ -99,6 +102,7 @@ export function SettingsCatalogPage({
       name_ar: nameAr,
       name_en: nameEn,
       price: Number(price),
+      duration_min: Number(durationMin) || 45,
       sessions_count: cType === 'package' ? Math.max(1, Number(sessionsCount)) : 1,
       inventory_item_id: invId ? Number(invId) : null,
       consumable_qty: invId ? Math.max(0, Number(consumableQty) || 1) : 0,
@@ -383,6 +387,43 @@ export function SettingsCatalogPage({
               </div>
             </div>
 
+            <div>
+              <label className="form-label">{lang === 'ar' ? 'أيام الإجازة الأسبوعية (تُغلق تلقائياً في الحجز الأونلاين)' : 'Weekly Closed Days'}</label>
+              <div className="pills">
+                {[
+                  [6, lang === 'ar' ? 'السبت' : 'Sat'],
+                  [0, lang === 'ar' ? 'الأحد' : 'Sun'],
+                  [1, lang === 'ar' ? 'الاثنين' : 'Mon'],
+                  [2, lang === 'ar' ? 'الثلاثاء' : 'Tue'],
+                  [3, lang === 'ar' ? 'الأربعاء' : 'Wed'],
+                  [4, lang === 'ar' ? 'الخميس' : 'Thu'],
+                  [5, lang === 'ar' ? 'الجمعة' : 'Fri'],
+                ].map(([dayIdx, label]) => {
+                  const current = String(form.closed_days ?? '5')
+                    .split(',')
+                    .map((x) => x.trim())
+                    .filter(Boolean);
+                  const isClosed = current.includes(String(dayIdx));
+                  const toggleDay = () => {
+                    const next = isClosed
+                      ? current.filter((d) => d !== String(dayIdx))
+                      : [...current, String(dayIdx)];
+                    setForm({ ...form, closed_days: next.join(',') });
+                  };
+                  return (
+                    <button
+                      key={String(dayIdx)}
+                      type="button"
+                      className={`pill ${isClosed ? 'active' : ''}`}
+                      onClick={toggleDay}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, paddingTop: 6, borderTop: '1px solid var(--border)' }}>
               <div>
                 <label className="form-label">{t.adminPinLabel}</label>
@@ -485,12 +526,17 @@ export function SettingsCatalogPage({
                   <label className="form-label">{t.price} ({t.currency})</label>
                   <input type="number" min={0} className="input tabular" required value={price} onChange={(e) => setPrice(e.target.value)} />
                 </div>
-                {cType === 'package' && (
+                {cType === 'package' ? (
                   <div>
                     <label className="form-label">{t.sessions}</label>
                     <input type="number" min={1} className="input tabular" value={sessionsCount} onChange={(e) => setSessionsCount(e.target.value)} />
                   </div>
-                )}
+                ) : cType === 'service' ? (
+                  <div>
+                    <label className="form-label">{lang === 'ar' ? 'مدة الجلسة (دقيقة)' : 'Duration (min)'}</label>
+                    <input type="number" min={10} step={5} className="input tabular" value={durationMin} onChange={(e) => setDurationMin(e.target.value)} />
+                  </div>
+                ) : null}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 10 }}>
                 <div>

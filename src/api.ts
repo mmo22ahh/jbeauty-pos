@@ -23,6 +23,12 @@ export const api = {
     request<any>(`/clients/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   deleteClient: (id: number) => request<any>(`/clients/${id}`, { method: 'DELETE' }),
   getClientDetails: (id: number) => request<any>(`/clients/${id}/details`),
+  createClinicalRecord: (clientId: number, body: any) =>
+    request<any>(`/clients/${clientId}/clinical`, { method: 'POST', body: JSON.stringify(body) }),
+  deleteClinicalRecord: (id: number) => request<any>(`/clinical/${id}`, { method: 'DELETE' }),
+  toggleFollowupDone: (id: number, done: boolean) =>
+    request<any>(`/clinical/${id}/followup-done`, { method: 'PATCH', body: JSON.stringify({ done }) }),
+  getFollowups: () => request<any[]>('/followups'),
 
   // Settings & PIN Auth
   getSettings: () => request<any>('/settings'),
@@ -70,8 +76,9 @@ export const api = {
   updateInventoryItem: (id: number, body: any) =>
     request<any>(`/inventory/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   deleteInventoryItem: (id: number) => request<any>(`/inventory/${id}`, { method: 'DELETE' }),
-  adjustInventory: (id: number, delta: number) =>
-    request<any>(`/inventory/${id}/adjust`, { method: 'POST', body: JSON.stringify({ delta }) }),
+  adjustInventory: (id: number, delta: number, reason = '') =>
+    request<any>(`/inventory/${id}/adjust`, { method: 'POST', body: JSON.stringify({ delta, reason }) }),
+  getInventoryLogs: () => request<any[]>('/inventory/logs'),
 
   // Shifts & Expenses
   getShifts: () => request<any>('/shifts'),

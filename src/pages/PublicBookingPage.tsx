@@ -47,7 +47,21 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
     });
   }, [date]);
 
+  const closedDaysList = useMemo(() => {
+    return String(clinicInfo?.closed_days ?? '')
+      .split(',')
+      .map((x) => x.trim())
+      .filter(Boolean)
+      .map(Number);
+  }, [clinicInfo]);
+
+  const isSelectedDayClosed = useMemo(() => {
+    const dayOfWeek = new Date(`${date}T12:00:00`).getDay();
+    return closedDaysList.includes(dayOfWeek);
+  }, [date, closedDaysList]);
+
   const availableSlots = useMemo(() => {
+    if (isSelectedDayClosed) return [];
     const start = Number(clinicInfo?.open_hour ?? 12);
     const end = Number(clinicInfo?.close_hour ?? 21);
     const list: string[] = [];
@@ -59,7 +73,7 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
       }
     }
     return list;
-  }, [clinicInfo, bookedSlots, staff]);
+  }, [clinicInfo, bookedSlots, staff, isSelectedDayClosed]);
 
   useEffect(() => {
     if (availableSlots.length > 0 && !availableSlots.includes(time)) {
@@ -187,6 +201,7 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
                     {services.map((s) => (
                       <option key={s.id} value={s.id}>
                         {isRtl ? s.name_ar : s.name_en} — {formatMoney(s.price, lang)}
+                        {s.duration_min ? ` (${s.duration_min} ${isRtl ? 'د' : 'm'})` : ''}
                       </option>
                     ))}
                   </select>
@@ -206,13 +221,19 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
                   </div>
                   <div>
                     <label className="form-label">{isRtl ? 'المعاد' : 'Time'}</label>
-                    <select className="select tabular" value={time} onChange={(e) => setTime(e.target.value)} required>
-                      {availableSlots.map((slot) => (
-                        <option key={slot} value={slot}>
-                          {formatHour12(slot, lang)}
-                        </option>
-                      ))}
-                    </select>
+                    {isSelectedDayClosed ? (
+                      <div style={{ padding: '8px 10px', borderRadius: 6, background: 'var(--amber-soft)', color: 'var(--amber)', fontSize: '0.8rem', fontWeight: 700 }}>
+                        {isRtl ? 'إجازة العيادة' : 'Clinic Closed'}
+                      </div>
+                    ) : (
+                      <select className="select tabular" value={time} onChange={(e) => setTime(e.target.value)} required>
+                        {availableSlots.map((slot) => (
+                          <option key={slot} value={slot}>
+                            {formatHour12(slot, lang)}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </div>
                 </div>
 
@@ -244,7 +265,7 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
                   type="submit"
                   className="btn btn-primary"
                   style={{ width: '100%', padding: '12px', marginTop: 4 }}
-                  disabled={submitting}
+                  disabled={submitting || isSelectedDayClosed || availableSlots.length === 0}
                 >
                   {submitting ? t.processing : isRtl ? 'احجز الآن' : 'Book Now'}
                 </button>

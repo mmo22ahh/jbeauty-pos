@@ -101,6 +101,7 @@ const SCHEMA_SQL = `
     tax_rate REAL NOT NULL DEFAULT 0,
     open_hour INTEGER NOT NULL DEFAULT 12,
     close_hour INTEGER NOT NULL DEFAULT 21,
+    closed_days TEXT NOT NULL DEFAULT '5',
     admin_pin TEXT NOT NULL DEFAULT '1234',
     cashier_pin TEXT NOT NULL DEFAULT '0000'
   );
@@ -111,6 +112,8 @@ const SCHEMA_SQL = `
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
     phone TEXT NOT NULL,
+    skin_type TEXT DEFAULT '',
+    medical_alerts TEXT DEFAULT '',
     notes TEXT DEFAULT '',
     allergies TEXT DEFAULT '',
     created_at TEXT DEFAULT (datetime('now', 'localtime'))
@@ -151,6 +154,7 @@ const SCHEMA_SQL = `
     name_ar TEXT NOT NULL,
     name_en TEXT NOT NULL,
     price REAL NOT NULL,
+    duration_min INTEGER NOT NULL DEFAULT 45,
     sessions_count INTEGER NOT NULL DEFAULT 1,
     inventory_item_id INTEGER REFERENCES inventory_items(id) ON DELETE SET NULL,
     consumable_qty REAL NOT NULL DEFAULT 0,
@@ -283,6 +287,30 @@ const SCHEMA_SQL = `
     invoice_id INTEGER REFERENCES invoices(id) ON DELETE SET NULL,
     created_at TEXT DEFAULT (datetime('now', 'localtime'))
   );
+
+  CREATE TABLE IF NOT EXISTS clinical_records (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+    staff_id INTEGER REFERENCES staff(id) ON DELETE SET NULL,
+    procedure_name TEXT NOT NULL,
+    treated_area TEXT DEFAULT '',
+    dosage_settings TEXT DEFAULT '',
+    lot_number TEXT DEFAULT '',
+    notes TEXT DEFAULT '',
+    followup_date TEXT DEFAULT '',
+    followup_done INTEGER NOT NULL DEFAULT 0,
+    visit_date TEXT DEFAULT (date('now', 'localtime')),
+    created_at TEXT DEFAULT (datetime('now', 'localtime'))
+  );
+
+  CREATE TABLE IF NOT EXISTS inventory_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    inventory_item_id INTEGER NOT NULL REFERENCES inventory_items(id) ON DELETE CASCADE,
+    delta REAL NOT NULL,
+    balance_after REAL NOT NULL,
+    reason TEXT NOT NULL DEFAULT '',
+    created_at TEXT DEFAULT (datetime('now', 'localtime'))
+  );
 `;
 
 async function safeAlter(sql) {
@@ -312,6 +340,10 @@ export function ensureReady() {
       await safeAlter('ALTER TABLE shifts ADD COLUMN deposits_total REAL NOT NULL DEFAULT 0');
       await safeAlter('ALTER TABLE shifts ADD COLUMN withdrawals_total REAL NOT NULL DEFAULT 0');
       await safeAlter('ALTER TABLE shifts ADD COLUMN invoices_count INTEGER NOT NULL DEFAULT 0');
+      await safeAlter("ALTER TABLE clinic_settings ADD COLUMN closed_days TEXT NOT NULL DEFAULT '5'");
+      await safeAlter("ALTER TABLE clients ADD COLUMN skin_type TEXT DEFAULT ''");
+      await safeAlter("ALTER TABLE clients ADD COLUMN medical_alerts TEXT DEFAULT ''");
+      await safeAlter('ALTER TABLE catalog ADD COLUMN duration_min INTEGER NOT NULL DEFAULT 45');
       await seedIfEmpty();
     })();
   }

@@ -126,6 +126,11 @@ export function PosPage({
   const [customName, setCustomName] = useState('');
   const [customPrice, setCustomPrice] = useState('');
 
+  // Quick collect previous balance modal inside POS
+  const [collectInv, setCollectInv] = useState<Invoice | null>(null);
+  const [collectAmt, setCollectAmt] = useState('');
+  const [collectMethod, setCollectMethod] = useState<PaymentMethod>('cash');
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'F2') {
@@ -176,6 +181,24 @@ export function PosPage({
     }
     await onRefreshBootstrap();
     onNotify(lang === 'ar' ? `تم تسجيل جلسة من ${pkgName}` : `Session logged for ${pkgName}`);
+  };
+
+  const handleQuickCollect = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!collectInv || !Number(collectAmt)) return;
+    const updated = await api.addInvoicePayment(collectInv.id, {
+      amount: Number(collectAmt),
+      method: collectMethod,
+      note: 'تحصيل متبقي من الكاشير',
+    });
+    setCollectInv(null);
+    setCollectAmt('');
+    if (selectedClientId) {
+      setSelectedClientDetails(await api.getClientDetails(Number(selectedClientId)));
+    }
+    await onRefreshBootstrap();
+    onNotify(lang === 'ar' ? 'تم تحصيل الدفعة بنجاح' : 'Payment collected');
+    onInvoiceCreated(updated);
   };
 
   const subtotal = useMemo(
@@ -473,7 +496,11 @@ export function PosPage({
                 {inCartLine && <span className="catalog-qty-badge tabular">{inCartLine.qty}</span>}
                 <span className="catalog-tag">
                   {lang === 'ar' ? item.category_ar : item.category_en}
-                  {item.type === 'package' ? ` • ${item.sessions_count} ${t.sessions}` : ''}
+                  {item.type === 'package'
+                    ? ` • ${item.sessions_count} ${t.sessions}`
+                    : item.type === 'service' && item.duration_min
+                    ? ` • ${item.duration_min} ${lang === 'ar' ? 'د' : 'm'}`
+                    : ''}
                 </span>
                 <div className="catalog-name">{lang === 'ar' ? item.name_ar : item.name_en}</div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto', width: '100%' }}>
@@ -578,14 +605,34 @@ export function PosPage({
                     </div>
                   )}
 
-                {Number(clients.find((c) => String(c.id) === selectedClientId)?.balance_due || 0) > 0 && (
-                  <div style={{ fontSize: '0.76rem', color: 'var(--rose)', background: 'var(--rose-soft)', padding: '5px 9px', borderRadius: 6, fontWeight: 700, display: 'flex', justifyContent: 'space-between' }}>
-                    <span>{lang === 'ar' ? 'متبقي سابق على العميلة' : 'Previous Balance Due'}</span>
-                    <span className="tabular">
-                      {formatMoney(Number(clients.find((c) => String(c.id) === selectedClientId)?.balance_due || 0), lang)}
-                    </span>
-                  </div>
-                )}
+                {Number(clients.find((c) => String(c.id) === selectedClientId)?.balance_due || 0) > 0 && (() => {
+                  const dueInv = (selectedClientDetails?.invoices || []).find(
+                    (i: Invoice) => !i.is_refunded && Number(i.remaining_amount) > 0
+                  );
+                  return (
+                    <div style={{ fontSize: '0.76rem', color: 'var(--rose)', background: 'var(--rose-soft)', padding: '6px 9px', borderRadius: 6, fontWeight: 700, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <span>
+                        {lang === 'ar' ? 'متبقي سابق:' : 'Due:'}{' '}
+                        <span className="tabular">
+                          {formatMoney(Number(clients.find((c) => String(c.id) === selectedClientId)?.balance_due || 0), lang)}
+                        </span>
+                      </span>
+                      {dueInv && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          style={{ padding: '3px 8px', fontSize: '0.72rem' }}
+                          onClick={() => {
+                            setCollectInv(dueInv);
+                            setCollectAmt(String(dueInv.remaining_amount));
+                          }}
+                        >
+                          {lang === 'ar' ? 'تحصيل' : 'Collect'}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {(selectedClientDetails?.packages || [])
                   .filter((p: any) => p.status === 'active')
@@ -991,6 +1038,49 @@ export function PosPage({
               </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
                 <button type="button" className="btn btn-secondary" onClick={() => setShowCustomItem(false)}>
+                  {t.cancel}
+                </button>
+                <button type="submit" className="btn btn-primary">
+                  {t.save}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* Quick Collect Previous Balance Modal */}
+      {collectInv && (
+        <div className="modal-backdrop" onClick={() => setCollectInv(null)}>
+          <div className="modal-card" style={{ maxWidth: 380 }} onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ marginBottom: 6, fontWeight: 800 }}>{t.collectTitle}</h3>
+            <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', marginBottom: 14 }}>
+              {collectInv.invoice_no} — {t.remaining}: {formatMoney(collectInv.remaining_amount, lang)}
+            </p>
+            <form className="form-grid" onSubmit={handleQuickCollect}>
+              <div>
+                <label className="form-label">{t.paidAmount}</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={collectInv.remaining_amount}
+                  className="input tabular"
+                  required
+                  autoFocus
+                  value={collectAmt}
+                  onChange={(e) => setCollectAmt(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="form-label">{t.paymentMethod}</label>
+                <select className="select" value={collectMethod} onChange={(e) => setCollectMethod(e.target.value as PaymentMethod)}>
+                  <option value="cash">{t.cash}</option>
+                  <option value="visa">{t.visa}</option>
+                  <option value="instapay">{t.instapay}</option>
+                  <option value="wallet">{t.wallet}</option>
+                </select>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button type="button" className="btn btn-secondary" onClick={() => setCollectInv(null)}>
                   {t.cancel}
                 </button>
                 <button type="submit" className="btn btn-primary">
