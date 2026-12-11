@@ -375,6 +375,15 @@ export function ensureReady() {
       await safeAlter("ALTER TABLE clinic_settings ADD COLUMN booking_notice_en TEXT NOT NULL DEFAULT ''");
       await safeAlter("ALTER TABLE clinic_settings ADD COLUMN booking_confirm_msg_ar TEXT NOT NULL DEFAULT ''");
       await safeAlter("ALTER TABLE clinic_settings ADD COLUMN booking_confirm_msg_en TEXT NOT NULL DEFAULT ''");
+      await safeAlter('ALTER TABLE clinic_settings ADD COLUMN promo_enabled INTEGER NOT NULL DEFAULT 0');
+      await safeAlter("ALTER TABLE clinic_settings ADD COLUMN promo_name_ar TEXT NOT NULL DEFAULT 'عرض أسبوع الافتتاح'");
+      await safeAlter("ALTER TABLE clinic_settings ADD COLUMN promo_name_en TEXT NOT NULL DEFAULT 'Opening Week Offer'");
+      await safeAlter('ALTER TABLE clinic_settings ADD COLUMN promo_percent REAL NOT NULL DEFAULT 0');
+      await safeAlter("ALTER TABLE clinic_settings ADD COLUMN promo_end_date TEXT NOT NULL DEFAULT ''");
+      await safeAlter("ALTER TABLE clinic_settings ADD COLUMN promo_footer_ar TEXT NOT NULL DEFAULT 'تم تطبيق خصم بمناسبة أسبوع الافتتاح — أهلاً بكِ في jBeauty'");
+      await safeAlter('ALTER TABLE clinic_settings ADD COLUMN promo_show_in_booking INTEGER NOT NULL DEFAULT 0');
+      await safeAlter("ALTER TABLE invoices ADD COLUMN promo_name TEXT NOT NULL DEFAULT ''");
+      await safeAlter('ALTER TABLE invoices ADD COLUMN promo_percent REAL NOT NULL DEFAULT 0');
       await seedIfEmpty();
     })();
   }

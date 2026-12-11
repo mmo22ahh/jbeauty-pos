@@ -189,8 +189,12 @@ fun ReceiptDialog(
                         }
                         HorizontalDivider(color = JBeautyColors.Border)
                         if (current.discount > 0) {
+                            val discLabel = if (current.promoName.isNotBlank()) {
+                                val pctPart = if (current.promoPercent > 0) " ${current.promoPercent.toInt()}%" else ""
+                                "الخصم (${current.promoName}$pctPart)"
+                            } else "الخصم"
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("الخصم", color = JBeautyColors.TextSecondary, fontSize = 13.sp)
+                                Text(discLabel, color = JBeautyColors.Plum, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
                                 Text("- ${formatMoney(current.discount)}", color = JBeautyColors.Rose, fontWeight = FontWeight.Bold)
                             }
                         }
@@ -214,6 +218,22 @@ fun ReceiptDialog(
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("المتبقي", color = JBeautyColors.Rose, fontWeight = FontWeight.Bold)
                                 Text(formatMoney(current.remainingAmount), color = JBeautyColors.Rose, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        if (current.discount > 0 && current.promoName.isNotBlank()) {
+                            Surface(
+                                color = JBeautyColors.PeonySoft,
+                                shape = RoundedCornerShape(9.dp),
+                                border = BorderStroke(1.dp, JBeautyColors.Peony),
+                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            ) {
+                                Text(
+                                    text = settings.promoFooterAr.ifBlank { "تم تطبيق ${current.promoName} — أهلاً بكِ في ${settings.clinicName}" },
+                                    color = JBeautyColors.Plum,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                )
                             }
                         }
                     }

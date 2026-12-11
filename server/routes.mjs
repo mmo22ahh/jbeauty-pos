@@ -34,6 +34,26 @@ router.get('/version', (_req, res) => {
   res.json({ version: computeBuildVersion(), storageMode });
 });
 
+// Native Android Tablet APK auto-update manifest endpoint
+router.get('/android-update', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  try {
+    const manifestPath = path.join(__routesDir, '..', 'public', 'downloads', 'android-version.json');
+    if (fs.existsSync(manifestPath)) {
+      const raw = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      return res.json(raw);
+    }
+  } catch {
+    // fallback below
+  }
+  res.json({
+    versionCode: 202,
+    versionName: '2.0.2',
+    apkUrl: 'https://jbeauty-pos.vercel.app/downloads/jBeauty.apk',
+    notesAr: 'تحديث جديد للبرنامج',
+  });
+});
+
 // Auto-backup locally + push to GitHub after any successful data change
 router.use((req, res, next) => {
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
@@ -224,7 +244,9 @@ router.put(
            receipt_footer_ar = ?, receipt_footer_en = ?, tax_rate = ?, open_hour = ?, close_hour = ?,
            closed_days = ?, admin_pin = ?, cashier_pin = ?,
            booking_enabled = ?, booking_show_hero = ?, booking_hero_image = ?, booking_show_prices = ?,
-           booking_notice_ar = ?, booking_notice_en = ?, booking_confirm_msg_ar = ?, booking_confirm_msg_en = ?
+           booking_notice_ar = ?, booking_notice_en = ?, booking_confirm_msg_ar = ?, booking_confirm_msg_en = ?,
+           promo_enabled = ?, promo_name_ar = ?, promo_name_en = ?, promo_percent = ?,
+           promo_end_date = ?, promo_footer_ar = ?, promo_show_in_booking = ?
        WHERE id = 1`,
       [
         String(s.clinic_name || 'jBeauty').trim(),
@@ -249,6 +271,13 @@ router.put(
         String(s.booking_notice_en || '').trim(),
         String(s.booking_confirm_msg_ar || '').trim(),
         String(s.booking_confirm_msg_en || '').trim(),
+        s.promo_enabled !== undefined ? (Number(s.promo_enabled) ? 1 : 0) : 0,
+        String(s.promo_name_ar || 'عرض أسبوع الافتتاح').trim(),
+        String(s.promo_name_en || 'Opening Week Offer').trim(),
+        Math.max(0, Math.min(100, Number(s.promo_percent) || 0)),
+        String(s.promo_end_date || '').trim(),
+        String(s.promo_footer_ar || 'تم تطبيق خصم بمناسبة أسبوع الافتتاح — أهلاً بكِ في jBeauty').trim(),
+        s.promo_show_in_booking !== undefined ? (Number(s.promo_show_in_booking) ? 1 : 0) : 0,
       ]
     );
     const updated = await dbGet('SELECT * FROM clinic_settings WHERE id = 1');
@@ -717,6 +746,8 @@ router.post(
       client_phone = '',
       items = [],
       discount = 0,
+      promo_name = '',
+      promo_percent = 0,
       payments = [],
       notes = '',
       appointment_id = null,
@@ -815,8 +846,8 @@ router.post(
 
     const invoiceNo = await generateInvoiceNo();
     const invInfo = await dbRun(
-      `INSERT INTO invoices (invoice_no, client_id, shift_id, subtotal, discount, tax_amount, total, paid_amount, remaining_amount, payment_method, status, notes)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO invoices (invoice_no, client_id, shift_id, subtotal, discount, tax_amount, total, paid_amount, remaining_amount, payment_method, status, notes, promo_name, promo_percent)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         invoiceNo,
         resolvedClientId,
@@ -830,6 +861,8 @@ router.post(
         paymentMethod,
         status,
         notes,
+        discountNum > 0 ? String(promo_name || '').trim() : '',
+        discountNum > 0 ? Math.max(0, Math.min(100, Number(promo_percent) || 0)) : 0,
       ]
     );
     const invoiceId = invInfo.lastInsertRowid;
@@ -1763,10 +1796,16 @@ router.get(
       dbGet(
         `SELECT clinic_name, tagline_ar, tagline_en, phone, address_ar, address_en, open_hour, close_hour, closed_days,
                 booking_enabled, booking_show_hero, booking_hero_image, booking_show_prices,
-                booking_notice_ar, booking_notice_en, booking_confirm_msg_ar, booking_confirm_msg_en
+                booking_notice_ar, booking_notice_en, booking_confirm_msg_ar, booking_confirm_msg_en,
+                promo_enabled, promo_name_ar, promo_name_en, promo_percent, promo_end_date, promo_show_in_booking
          FROM clinic_settings WHERE id = 1`
       ),
     ]);
+
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const promoStillValid =
+      Number(settings?.promo_enabled || 0) === 1 &&
+      (!settings?.promo_end_date || String(settings.promo_end_date) >= todayIso);
 
     res.json({
       clinic: {
@@ -1787,6 +1826,10 @@ router.get(
         booking_notice_en: settings?.booking_notice_en || '',
         booking_confirm_msg_ar: settings?.booking_confirm_msg_ar || '',
         booking_confirm_msg_en: settings?.booking_confirm_msg_en || '',
+        promo_active: promoStillValid && Number(settings?.promo_show_in_booking || 0) === 1,
+        promo_name_ar: settings?.promo_name_ar || '',
+        promo_name_en: settings?.promo_name_en || '',
+        promo_percent: Number(settings?.promo_percent || 0),
       },
       services,
       staff,

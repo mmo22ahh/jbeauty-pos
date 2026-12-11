@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -35,6 +36,7 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     api: ApiClient,
     bootstrap: BootstrapData,
+    onCheckAppUpdate: () -> Unit,
     onRefreshBootstrap: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -89,10 +91,109 @@ fun SettingsScreen(
             Text("الإدارة", style = MaterialTheme.typography.headlineMedium, color = JBeautyColors.Plum)
             listOf(
                 "schedule" to "مواعيد العمل والحجز",
+                "promo" to "العروض والخصومات",
                 "catalog" to "الخدمات والأسعار",
                 "clinic" to "بيانات العيادة",
             ).forEach { (k, lbl) ->
                 CompactPill(label = lbl, selected = subTab == k, onClick = { subTab = k; savedMsg = null })
+            }
+        }
+
+        if (subTab == "promo") {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color.White,
+                border = BorderStroke(1.dp, JBeautyColors.Border),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("عرض تلقائي نشط (مثل أسبوع الافتتاح)", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = JBeautyColors.Plum)
+                            Text("ينزل الخصم واسم العرض تلقائياً في الكاشير وآخر الفاتورة وصورة الواتساب", fontSize = 11.5.sp, color = JBeautyColors.TextSecondary)
+                        }
+                        Surface(
+                            color = if (form.promoEnabled) JBeautyColors.EmeraldSoft else JBeautyColors.SurfaceSoft,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, if (form.promoEnabled) JBeautyColors.EmeraldBorder else JBeautyColors.Border),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    if (form.promoEnabled) "العرض شغّال" else "متوقف",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                    color = if (form.promoEnabled) JBeautyColors.Emerald else JBeautyColors.TextSecondary,
+                                )
+                                Switch(
+                                    checked = form.promoEnabled,
+                                    onCheckedChange = { form = form.copy(promoEnabled = it) },
+                                    modifier = Modifier.scale(0.82f),
+                                )
+                            }
+                        }
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1.3f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("اسم العرض في الفاتورة", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = JBeautyColors.TextSecondary)
+                            CompactTextField(value = form.promoNameAr, onValueChange = { form = form.copy(promoNameAr = it) }, placeholder = "عرض أسبوع الافتتاح", modifier = Modifier.fillMaxWidth())
+                        }
+                        Column(Modifier.weight(0.7f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("النسبة الافتراضية % (0 = يدوي)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = JBeautyColors.TextSecondary)
+                            CompactTextField(
+                                value = if (form.promoPercent > 0) form.promoPercent.toInt().toString() else "0",
+                                onValueChange = { form = form.copy(promoPercent = (it.toDoubleOrNull() ?: 0.0).coerceIn(0.0, 100.0)) },
+                                placeholder = "20",
+                                keyboardType = KeyboardType.Number,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(0.8f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("تاريخ انتهاء العرض (اختياري YYYY-MM-DD)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = JBeautyColors.TextSecondary)
+                            CompactTextField(value = form.promoEndDate, onValueChange = { form = form.copy(promoEndDate = it) }, placeholder = "2026-12-20", modifier = Modifier.fillMaxWidth())
+                        }
+                        Column(Modifier.weight(1.4f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("جملة آخر الفاتورة للعرض", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = JBeautyColors.TextSecondary)
+                            CompactTextField(value = form.promoFooterAr, onValueChange = { form = form.copy(promoFooterAr = it) }, placeholder = "تم تطبيق خصم بمناسبة أسبوع الافتتاح...", modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+
+                    Surface(color = JBeautyColors.SurfaceSoft, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("إظهار تنبيه العرض في صفحة الحجز الأونلاين أيضاً", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Switch(
+                                checked = form.promoShowInBooking,
+                                onCheckedChange = { form = form.copy(promoShowInBooking = it) },
+                                modifier = Modifier.scale(0.82f),
+                            )
+                        }
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CompactActionButton(
+                            label = if (saving) "جاري الحفظ..." else "حفظ إعدادات العرض",
+                            icon = Icons.Default.Save,
+                            enabled = !saving,
+                            onClick = { saveSettings() },
+                        )
+                        savedMsg?.let { Text(it, color = JBeautyColors.Emerald, fontWeight = FontWeight.Bold, fontSize = 12.5.sp) }
+                    }
+                }
             }
         }
 
@@ -186,7 +287,7 @@ fun SettingsScreen(
                             )
                             CompactActionButton(
                                 label = "معاينة",
-                                icon = Icons.Default.OpenInNew,
+                                icon = Icons.AutoMirrored.Filled.OpenInNew,
                                 outlined = true,
                                 onClick = {
                                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${api.getBaseUrl()}/book")))
@@ -335,6 +436,12 @@ fun SettingsScreen(
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         CompactActionButton(label = "حفظ البيانات", icon = Icons.Default.Save, enabled = !saving, onClick = { saveSettings() })
+                        CompactActionButton(
+                            label = "التحقق من التحديثات (v${AppUpdater.getInstalledVersionName(context)})",
+                            icon = Icons.Default.SystemUpdate,
+                            outlined = true,
+                            onClick = onCheckAppUpdate,
+                        )
                         savedMsg?.let { Text(it, color = JBeautyColors.Emerald, fontWeight = FontWeight.Bold, fontSize = 12.5.sp) }
                     }
                 }

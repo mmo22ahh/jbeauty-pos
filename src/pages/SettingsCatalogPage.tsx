@@ -26,7 +26,7 @@ export function SettingsCatalogPage({
   onRefreshBootstrap,
 }: SettingsCatalogPageProps) {
   const t = translations[lang];
-  const [tab, setTab] = useState<'catalog' | 'booking' | 'profile'>('catalog');
+  const [tab, setTab] = useState<'catalog' | 'booking' | 'promo' | 'profile'>('catalog');
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [savedMsg, setSavedMsg] = useState('');
   const restoreInputRef = useRef<HTMLInputElement>(null);
@@ -225,12 +225,136 @@ export function SettingsCatalogPage({
         <button className={`pill ${tab === 'booking' ? 'active' : ''}`} onClick={() => setTab('booking')}>
           {lang === 'ar' ? 'مواعيد العمل وصفحة الحجز' : 'Hours & Online Booking'}
         </button>
+        <button className={`pill ${tab === 'promo' ? 'active' : ''}`} onClick={() => setTab('promo')}>
+          {lang === 'ar' ? 'العروض والخصومات' : 'Offers & Promos'}
+        </button>
         <button className={`pill ${tab === 'profile' ? 'active' : ''}`} onClick={() => setTab('profile')}>
           {t.clinicProfileTab}
         </button>
       </div>
 
-      {tab === 'booking' ? (
+      {tab === 'promo' ? (
+        <form onSubmit={handleSaveSettings} style={{ maxWidth: 740, display: 'grid', gap: 16 }}>
+          <div className="card" style={{ display: 'grid', gap: 16 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <div>
+                <h3 style={{ fontSize: '1rem', fontWeight: 800 }}>
+                  {lang === 'ar' ? 'عرض تلقائي نشط (مثل أسبوع الافتتاح)' : 'Active Auto-Promo (e.g. Opening Week)'}
+                </h3>
+                <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: 3 }}>
+                  {lang === 'ar'
+                    ? 'لما تشغّله، بينزل الخصم واسم العرض تلقائياً في الكاشير وآخر الفاتورة وصورة الواتساب بدون أي أكواد.'
+                    : 'When enabled, automatically applies the discount & promo label to bills and receipts.'}
+                </p>
+              </div>
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  cursor: 'pointer',
+                  padding: '9px 14px',
+                  borderRadius: 10,
+                  background: Number(form.promo_enabled || 0) === 1 ? '#ECFDF3' : 'var(--surface-soft)',
+                  border: `1.5px solid ${Number(form.promo_enabled || 0) === 1 ? '#BBF7D0' : 'var(--border)'}`,
+                  fontWeight: 800,
+                  fontSize: '0.88rem',
+                  color: Number(form.promo_enabled || 0) === 1 ? '#166534' : 'var(--text-muted)',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={Number(form.promo_enabled || 0) === 1}
+                  onChange={(e) => setForm({ ...form, promo_enabled: e.target.checked ? 1 : 0 })}
+                  style={{ width: 17, height: 17, accentColor: '#166534' }}
+                />
+                {Number(form.promo_enabled || 0) === 1
+                  ? lang === 'ar' ? 'العرض شغّال الآن' : 'Promo Active'
+                  : lang === 'ar' ? 'العرض متوقف' : 'Promo Off'}
+              </label>
+            </div>
+
+            <div className="form-row">
+              <div>
+                <label className="form-label">{lang === 'ar' ? 'اسم العرض في الفاتورة' : 'Promo Name on Receipt'}</label>
+                <input
+                  className="input"
+                  value={form.promo_name_ar || ''}
+                  onChange={(e) => setForm({ ...form, promo_name_ar: e.target.value })}
+                  placeholder={lang === 'ar' ? 'عرض أسبوع الافتتاح' : 'Opening Week Offer'}
+                />
+              </div>
+              <div>
+                <label className="form-label">{lang === 'ar' ? 'نسبة الخصم الافتراضية % (0 = تختارها من الكاشير)' : 'Default Discount % (0 = manual quick %)'}</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  className="input tabular"
+                  value={Number(form.promo_percent ?? 0)}
+                  onChange={(e) => setForm({ ...form, promo_percent: Number(e.target.value) })}
+                />
+              </div>
+            </div>
+
+            <div className="form-row">
+              <div>
+                <label className="form-label">{lang === 'ar' ? 'تاريخ انتهاء العرض تلقائياً (اختياري)' : 'Auto End Date (Optional)'}</label>
+                <input
+                  type="date"
+                  className="input tabular"
+                  value={form.promo_end_date || ''}
+                  onChange={(e) => setForm({ ...form, promo_end_date: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="form-label">{lang === 'ar' ? 'جملة آخر الفاتورة للعرض' : 'Promo Closing Line on Receipt'}</label>
+                <input
+                  className="input"
+                  value={form.promo_footer_ar || ''}
+                  onChange={(e) => setForm({ ...form, promo_footer_ar: e.target.value })}
+                  placeholder={lang === 'ar' ? 'تم تطبيق خصم بمناسبة أسبوع الافتتاح — أهلاً بكِ في jBeauty' : ''}
+                />
+              </div>
+            </div>
+
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                cursor: 'pointer',
+                padding: '10px 12px',
+                borderRadius: 10,
+                background: 'var(--surface-soft)',
+                fontWeight: 700,
+                fontSize: '0.86rem',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={Number(form.promo_show_in_booking || 0) === 1}
+                onChange={(e) => setForm({ ...form, promo_show_in_booking: e.target.checked ? 1 : 0 })}
+                style={{ width: 17, height: 17, accentColor: '#4A182B' }}
+              />
+              {lang === 'ar' ? 'إظهار تنبيه العرض في صفحة الحجز الأونلاين أيضاً' : 'Also show promo banner on online booking page'}
+            </label>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <button type="submit" className="btn btn-primary">
+                <Settings size={15} />
+                {lang === 'ar' ? 'حفظ إعدادات العرض' : 'Save Promo Settings'}
+              </button>
+              {savedMsg && (
+                <span style={{ color: 'var(--emerald)', fontWeight: 700, fontSize: '0.86rem', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <CheckCircle2 size={15} />
+                  {savedMsg}
+                </span>
+              )}
+            </div>
+          </div>
+        </form>
+      ) : tab === 'booking' ? (
         <form onSubmit={handleSaveSettings} style={{ maxWidth: 740, display: 'grid', gap: 16 }}>
           {/* Section 1: Work Hours & Weekly Off Days */}
           <div className="card" style={{ display: 'grid', gap: 16 }}>

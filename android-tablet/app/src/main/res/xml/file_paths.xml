@@ -2,5 +2,6 @@
 <paths>
     <cache-path name="shared_receipts" path="receipts/" />
     <cache-path name="shared_reports" path="reports/" />
+    <cache-path name="apk_updates" path="updates/" />
     <files-path name="app_files" path="." />
 </paths>

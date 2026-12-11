@@ -346,6 +346,29 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
               </div>
             ) : (
               <>
+                {clinicInfo?.promo_active && step === 1 && (
+                  <div
+                    style={{
+                      marginBottom: 14,
+                      padding: '10px 14px',
+                      borderRadius: 13,
+                      background: '#FDF3F6',
+                      border: '1px solid #F4C9D6',
+                      color: '#4A182B',
+                      fontSize: '0.84rem',
+                      fontWeight: 800,
+                      textAlign: 'center',
+                    }}
+                  >
+                    {isRtl ? clinicInfo.promo_name_ar || 'عرض أسبوع الافتتاح' : clinicInfo.promo_name_en || 'Opening Week Offer'}
+                    {Number(clinicInfo.promo_percent || 0) > 0
+                      ? isRtl
+                        ? ` — خصم ${clinicInfo.promo_percent}%`
+                        : ` — ${clinicInfo.promo_percent}% Off`
+                      : ''}
+                  </div>
+                )}
+
                 {customNotice && step === 1 && (
                   <div
                     style={{

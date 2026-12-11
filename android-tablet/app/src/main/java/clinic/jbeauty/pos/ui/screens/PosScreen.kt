@@ -61,6 +61,8 @@ fun PosScreen(
     var showClientPicker by remember { mutableStateOf(false) }
 
     var discountText by remember { mutableStateOf("") }
+    var discountPercent by remember { mutableStateOf<Int?>(null) }
+    var promoOverridden by remember { mutableStateOf(false) }
     var notes by remember { mutableStateOf("") }
 
     var paymentMethod by remember { mutableStateOf("cash") }
@@ -125,8 +127,33 @@ fun PosScreen(
         }
     }
 
+    val isPromoActive = remember(bootstrap.settings) { bootstrap.settings.isPromoCurrentlyActive() }
+    val activePromoName = bootstrap.settings.promoNameAr.ifBlank { "عرض أسبوع الافتتاح" }
+    val defaultPromoPct = bootstrap.settings.promoPercent.toInt().coerceIn(0, 100)
+
+    LaunchedEffect(cart.isEmpty(), isPromoActive, defaultPromoPct, promoOverridden) {
+        if (cart.isEmpty()) {
+            promoOverridden = false
+            discountPercent = null
+            discountText = ""
+        } else if (isPromoActive && defaultPromoPct > 0 && !promoOverridden) {
+            discountPercent = defaultPromoPct
+            discountText = ""
+        }
+    }
+
     val subtotal = cart.sumOf { it.unitPrice * it.qty }
-    val discount = (discountText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, subtotal)
+    val discount = if (discountPercent != null) {
+        kotlin.math.round(subtotal * (discountPercent!!.coerceIn(0, 100) / 100.0)).coerceIn(0.0, subtotal)
+    } else {
+        (discountText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, subtotal)
+    }
+    val effectivePromoPct = when {
+        discount <= 0.0 -> 0.0
+        discountPercent != null -> discountPercent!!.toDouble()
+        subtotal > 0.0 -> kotlin.math.round((discount / subtotal) * 100.0)
+        else -> 0.0
+    }
     val total = (subtotal - discount).coerceAtLeast(0.0)
 
     fun addCatalogToCart(item: CatalogItem) {
@@ -169,6 +196,8 @@ fun PosScreen(
                     clientName = if (selectedClient != null) "" else quickClientName.trim(),
                     clientPhone = if (selectedClient != null) "" else quickClientPhone.trim(),
                     discount = discount,
+                    promoName = if (isPromoActive && discount > 0) activePromoName else "",
+                    promoPercent = if (isPromoActive && discount > 0) effectivePromoPct else 0.0,
                     notes = notes.trim(),
                     appointmentId = linkedAppointment?.id,
                     items = cart,
@@ -178,6 +207,8 @@ fun PosScreen(
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 cart = emptyList()
                 discountText = ""
+                discountPercent = null
+                promoOverridden = false
                 customPaidText = ""
                 notes = ""
                 selectedClient = null
@@ -450,12 +481,58 @@ fun PosScreen(
 
                 HorizontalDivider(color = JBeautyColors.Border)
 
+                // Active Promo / 1-Tap Quick Discount % Strip
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (isPromoActive) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(activePromoName, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = JBeautyColors.Plum)
+                            if (discount > 0) {
+                                Text("- ${formatMoney(discount)}", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = JBeautyColors.Emerald)
+                            }
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        listOf(0, 10, 15, 20, 25, 30).forEach { pct ->
+                            val selected = (pct == 0 && discount <= 0.0) || (pct > 0 && discountPercent == pct)
+                            Surface(
+                                onClick = {
+                                    promoOverridden = true
+                                    discountText = ""
+                                    discountPercent = if (pct == 0) 0 else pct
+                                },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(7.dp),
+                                color = if (selected) JBeautyColors.Plum else JBeautyColors.SurfaceSoft,
+                                border = BorderStroke(1.dp, if (selected) JBeautyColors.Plum else JBeautyColors.Border),
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 5.dp)) {
+                                    Text(
+                                        text = if (pct == 0) "بدون" else "$pct%",
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (selected) Color.White else JBeautyColors.TextPrimary,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Compact Discount & Paid Row
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     CompactTextField(
                         value = discountText,
-                        onValueChange = { discountText = it },
-                        placeholder = "خصم ج.م",
+                        onValueChange = {
+                            promoOverridden = true
+                            discountPercent = null
+                            discountText = it
+                        },
+                        placeholder = if (discountPercent != null && discountPercent!! > 0) "خصم ${discountPercent}%" else "خصم ج.م",
                         keyboardType = KeyboardType.Number,
                         modifier = Modifier.weight(0.9f),
                     )

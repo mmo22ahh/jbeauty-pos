@@ -195,6 +195,27 @@ export function PosPage({
     onInvoiceCreated(updated);
   };
 
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const isPromoActive =
+    Number(settings?.promo_enabled || 0) === 1 &&
+    (!settings?.promo_end_date || String(settings.promo_end_date) >= todayIso);
+  const activePromoName = (settings?.promo_name_ar || 'عرض أسبوع الافتتاح').trim();
+  const defaultPromoPct = Math.max(0, Math.min(100, Number(settings?.promo_percent || 0)));
+
+  const [promoOverridden, setPromoOverridden] = useState(false);
+
+  // Auto-apply default promo % when cart becomes non-empty and cashier hasn't manually overridden it
+  useEffect(() => {
+    if (cart.length === 0) {
+      setPromoOverridden(false);
+      return;
+    }
+    if (isPromoActive && defaultPromoPct > 0 && !promoOverridden) {
+      setDiscountMode('pct');
+      setDiscount(String(defaultPromoPct));
+    }
+  }, [cart.length, isPromoActive, defaultPromoPct, promoOverridden]);
+
   const subtotal = useMemo(
     () => cart.reduce((sum, line) => sum + line.unit_price * line.qty, 0),
     [cart]
@@ -202,6 +223,7 @@ export function PosPage({
   const rawDiscount = Math.max(0, Number(discount) || 0);
   const discountNum =
     discountMode === 'pct' ? Math.round((subtotal * Math.min(100, rawDiscount)) / 100) : rawDiscount;
+  const effectivePromoPct = discountMode === 'pct' ? Math.min(100, rawDiscount) : subtotal > 0 ? Math.round((discountNum / subtotal) * 100) : 0;
   const taxableBase = Math.max(0, subtotal - discountNum);
   const taxRate = Number(settings?.tax_rate || 0);
   const taxAmount = Math.round((taxableBase * taxRate) / 100);
@@ -374,6 +396,8 @@ export function PosPage({
         client_name: selectedClientId ? '' : quickClientName,
         client_phone: selectedClientId ? '' : quickClientPhone,
         discount: discountNum,
+        promo_name: isPromoActive && discountNum > 0 ? activePromoName : '',
+        promo_percent: isPromoActive && discountNum > 0 ? effectivePromoPct : 0,
         notes,
         appointment_id: linkedAppt ? linkedAppt.id : null,
         items: cart.map((l) => ({
@@ -390,6 +414,7 @@ export function PosPage({
 
       setCart([]);
       setDiscount('0');
+      setPromoOverridden(false);
       setPaidInput('');
       setQuickClientName('');
       setQuickClientPhone('');
@@ -798,7 +823,7 @@ export function PosPage({
                 style={{ background: 'none', border: 'none', color: discountNum > 0 ? 'var(--emerald)' : 'var(--text-muted)', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', textDecoration: 'underline' }}
               >
                 {discountNum > 0
-                  ? `${lang === 'ar' ? 'خصم' : 'Disc'} -${discountNum}`
+                  ? `${isPromoActive ? activePromoName : lang === 'ar' ? 'خصم' : 'Disc'} -${discountNum}`
                   : lang === 'ar'
                     ? '+ خصم'
                     : '+ Discount'}
@@ -809,29 +834,76 @@ export function PosPage({
             </span>
           </div>
 
-          {showDiscountBox && (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, background: '#fff', padding: '7px 10px', borderRadius: 9, border: '1px solid var(--border)' }}>
-              <span style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-muted)' }}>
-                {lang === 'ar' ? 'الخصم' : 'Discount'}
-              </span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <input
-                  type="number"
-                  min={0}
-                  className="input tabular"
-                  style={{ width: 92, minHeight: 36, padding: '4px 8px', textAlign: 'end', fontWeight: 800 }}
-                  value={discount}
-                  onChange={(e) => setDiscount(e.target.value)}
-                  autoFocus
-                />
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => setDiscountMode((m) => (m === 'egp' ? 'pct' : 'egp'))}
-                >
-                  {discountMode === 'egp' ? t.currency : '%'}
-                </button>
+          {/* 1-Tap Quick Discount % Strip (always visible when Promo is active or Discount box is open) */}
+          {(isPromoActive || showDiscountBox) && (
+            <div style={{ display: 'grid', gap: 6, background: '#fff', padding: '7px 9px', borderRadius: 9, border: `1px solid ${isPromoActive ? '#F4C9D6' : 'var(--border)'}` }}>
+              {isPromoActive && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.75rem', fontWeight: 800, color: '#4A182B' }}>
+                  <span>{activePromoName}</span>
+                  {discountNum > 0 && <span className="tabular" style={{ color: 'var(--emerald)' }}>- {formatMoney(discountNum, lang)}</span>}
+                </div>
+              )}
+              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                {[0, 10, 15, 20, 25, 30].map((pct) => {
+                  const active = discountMode === 'pct' && Number(discount) === pct;
+                  return (
+                    <button
+                      key={pct}
+                      type="button"
+                      onClick={() => {
+                        setPromoOverridden(true);
+                        setDiscountMode('pct');
+                        setDiscount(String(pct));
+                      }}
+                      style={{
+                        flex: 1,
+                        minWidth: 42,
+                        padding: '5px 4px',
+                        borderRadius: 7,
+                        border: `1px solid ${active ? '#4A182B' : 'var(--border)'}`,
+                        background: active ? '#4A182B' : 'var(--surface-soft)',
+                        color: active ? '#fff' : 'var(--text)',
+                        fontSize: '0.74rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                        fontFamily: 'inherit',
+                      }}
+                    >
+                      {pct === 0 ? (lang === 'ar' ? 'بدون' : '0%') : `${pct}%`}
+                    </button>
+                  );
+                })}
               </div>
+              {showDiscountBox && (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 2 }}>
+                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+                    {lang === 'ar' ? 'خصم مخصص' : 'Custom'}
+                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <input
+                      type="number"
+                      min={0}
+                      className="input tabular"
+                      style={{ width: 88, minHeight: 32, padding: '3px 7px', textAlign: 'end', fontWeight: 800 }}
+                      value={discount}
+                      onChange={(e) => {
+                        setPromoOverridden(true);
+                        setDiscount(e.target.value);
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => {
+                        setPromoOverridden(true);
+                        setDiscountMode((m) => (m === 'egp' ? 'pct' : 'egp'));
+                      }}
+                    >
+                      {discountMode === 'egp' ? t.currency : '%'}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

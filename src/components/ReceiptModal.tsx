@@ -580,8 +580,12 @@ export function ReceiptModal({ invoice, lang, settings, role, onUpdated, onClose
                     </div>
                   )}
                   {invoice.discount > 0 && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', color: '#6b5c62' }}>
-                      <span>{t.discount}</span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', color: '#4A182B', fontWeight: 700 }}>
+                      <span>
+                        {invoice.promo_name
+                          ? `${t.discount} (${invoice.promo_name}${Number(invoice.promo_percent || 0) > 0 ? ` ${invoice.promo_percent}%` : ''})`
+                          : t.discount}
+                      </span>
                       <span className="tabular">- {formatMoney(invoice.discount, lang)}</span>
                     </div>
                   )}
@@ -624,7 +628,25 @@ export function ReceiptModal({ invoice, lang, settings, role, onUpdated, onClose
                   </div>
                 )}
 
-                <div style={{ textAlign: 'center', marginTop: 16, fontSize: '0.75rem', color: '#8c7a81' }}>
+                {invoice.promo_name && invoice.discount > 0 && (
+                  <div
+                    style={{
+                      marginTop: 12,
+                      padding: '8px 10px',
+                      borderRadius: 8,
+                      background: '#FDF3F6',
+                      border: '1px solid #F4C9D6',
+                      color: '#4A182B',
+                      fontSize: '0.78rem',
+                      fontWeight: 700,
+                      textAlign: 'center',
+                    }}
+                  >
+                    {settings?.promo_footer_ar || `تم تطبيق ${invoice.promo_name} — أهلاً بكِ في ${clinicName}`}
+                  </div>
+                )}
+
+                <div style={{ textAlign: 'center', marginTop: 14, fontSize: '0.75rem', color: '#8c7a81' }}>
                   {footerText}
                 </div>
               </div>

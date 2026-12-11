@@ -30,6 +30,13 @@ export interface ClinicSettings {
   booking_notice_en?: string;
   booking_confirm_msg_ar?: string;
   booking_confirm_msg_en?: string;
+  promo_enabled?: number;
+  promo_name_ar?: string;
+  promo_name_en?: string;
+  promo_percent?: number;
+  promo_end_date?: string;
+  promo_footer_ar?: string;
+  promo_show_in_booking?: number;
 }
 
 export type PaymentMethod = 'cash' | 'visa' | 'instapay' | 'wallet';
@@ -174,6 +181,8 @@ export interface Invoice {
   shift_id: number | null;
   subtotal: number;
   discount: number;
+  promo_name?: string;
+  promo_percent?: number;
   tax_amount?: number;
   total: number;
   paid_amount: number;

@@ -47,7 +47,8 @@ object NativeShareUtils {
         val lineH = 38f
         val itemCount = invoice.items.size.coerceAtLeast(1)
         val payCount = invoice.payments.size.coerceAtLeast(1)
-        val height = (520 + itemCount * 56 + payCount * 36 + if (invoice.notes.isNotBlank()) 54 else 0).coerceAtLeast(660)
+        val hasPromoBanner = invoice.discount > 0 && invoice.promoName.isNotBlank()
+        val height = (520 + itemCount * 56 + payCount * 36 + if (invoice.notes.isNotBlank()) 54 else 0 + if (hasPromoBanner) 72 else 0).coerceAtLeast(680)
 
         val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
@@ -145,7 +146,11 @@ object NativeShareUtils {
             c.drawText("المجموع", width - pad, y, rightMuted)
             c.drawText(formatMoney(invoice.subtotal), pad, y, Paint(leftBold).apply { color = muted })
             y += lineH
-            c.drawText("الخصم", width - pad, y, rightMuted)
+            val discLabel = if (invoice.promoName.isNotBlank()) {
+                val pctStr = if (invoice.promoPercent > 0) " ${invoice.promoPercent.toInt()}%" else ""
+                "الخصم (${invoice.promoName}$pctStr)"
+            } else "الخصم"
+            c.drawText(discLabel, width - pad, y, Paint(rightBold).apply { color = plum; textSize = 21f })
             c.drawText("- ${formatMoney(invoice.discount)}", pad, y, Paint(leftBold).apply { color = Color.parseColor("#BE123C") })
             y += lineH
         }
@@ -185,8 +190,17 @@ object NativeShareUtils {
             y += 36f
         }
 
+        if (hasPromoBanner) {
+            val promoNote = settings.promoFooterAr.ifBlank {
+                "تم تطبيق ${invoice.promoName} — أهلاً بكِ في ${settings.clinicName.ifBlank { "jBeauty" }}"
+            }
+            val bannerRect = RectF(pad, (height - 122).toFloat(), width - pad, (height - 72).toFloat())
+            c.drawRoundRect(bannerRect, 12f, 12f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FDF3F6") })
+            c.drawText(promoNote, width / 2f, (height - 90).toFloat(), Paint(subPaint).apply { color = plum; textSize = 19f })
+        }
+
         // Footer
-        y = (height - 40).toFloat()
+        y = (height - 34).toFloat()
         c.drawText(
             settings.receiptFooterAr.ifBlank { "شكراً لزيارتك عيادة jBeauty" },
             width / 2f,

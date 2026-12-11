@@ -23,9 +23,23 @@ data class ClinicSettings(
     val bookingNoticeEn: String = "",
     val bookingConfirmMsgAr: String = "",
     val bookingConfirmMsgEn: String = "",
+    val promoEnabled: Boolean = false,
+    val promoNameAr: String = "عرض أسبوع الافتتاح",
+    val promoNameEn: String = "Opening Week Offer",
+    val promoPercent: Double = 0.0,
+    val promoEndDate: String = "",
+    val promoFooterAr: String = "تم تطبيق خصم بمناسبة أسبوع الافتتاح — أهلاً بكِ في jBeauty",
+    val promoShowInBooking: Boolean = false,
     val adminPin: String = "1234",
     val cashierPin: String = "0000",
-)
+) {
+    fun isPromoCurrentlyActive(): Boolean {
+        if (!promoEnabled) return false
+        if (promoEndDate.isBlank()) return true
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
+        return promoEndDate >= today
+    }
+}
 
 data class StaffMember(
     val id: Int,
@@ -93,6 +107,8 @@ data class Invoice(
     val shiftId: Int? = null,
     val subtotal: Double = 0.0,
     val discount: Double = 0.0,
+    val promoName: String = "",
+    val promoPercent: Double = 0.0,
     val total: Double = 0.0,
     val paidAmount: Double = 0.0,
     val remainingAmount: Double = 0.0,

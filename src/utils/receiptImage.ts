@@ -144,7 +144,10 @@ export async function renderReceiptToPngBlob(
     drawRow(t.subtotal, formatMoney(invoice.subtotal, lang), false, 12.5, '#6b5c62');
   }
   if (invoice.discount > 0) {
-    drawRow(t.discount, `- ${formatMoney(invoice.discount, lang)}`, false, 12.5, '#6b5c62');
+    const discLabel = invoice.promo_name
+      ? `${t.discount} (${invoice.promo_name}${Number(invoice.promo_percent || 0) > 0 ? ` ${invoice.promo_percent}%` : ''})`
+      : t.discount;
+    drawRow(discLabel, `- ${formatMoney(invoice.discount, lang)}`, Boolean(invoice.promo_name), 12.5, invoice.promo_name ? '#4A182B' : '#6b5c62');
   }
   if (Number(invoice.tax_amount || 0) > 0) {
     drawRow(t.tax, `+ ${formatMoney(Number(invoice.tax_amount), lang)}`, false, 12.5, '#6b5c62');
@@ -172,13 +175,22 @@ export async function renderReceiptToPngBlob(
     ctx.fillText(invoice.notes.slice(0, 52), width / 2, y + 6);
   }
 
-  // Clean Footer
+  // Promo closing note + Clean Footer
+  if (invoice.promo_name && invoice.discount > 0) {
+    const promoNote =
+      settings?.promo_footer_ar ||
+      `تم تطبيق ${invoice.promo_name} — أهلاً بكِ في ${settings?.clinic_name || 'jBeauty'}`;
+    ctx.fillStyle = '#4A182B';
+    ctx.font = '700 11.5px "Cairo", "Inter", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(promoNote.slice(0, 62), width / 2, baseHeight - 40);
+  }
   const footer =
     (isRtl ? settings?.receipt_footer_ar : settings?.receipt_footer_en) || t.thankYou;
   ctx.fillStyle = '#8c7a81';
   ctx.font = '500 11.5px "Cairo", "Inter", sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(footer, width / 2, baseHeight - 22);
+  ctx.fillText(footer, width / 2, baseHeight - 18);
 
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((blob) => {

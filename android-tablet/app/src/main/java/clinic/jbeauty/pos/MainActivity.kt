@@ -1,6 +1,7 @@
 package clinic.jbeauty.pos
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
@@ -19,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -58,6 +60,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun JBeautyTabletApp(api: ApiClient) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val config = LocalConfiguration.current
     // Samsung Galaxy Tab A (2016) is ~960dp wide in landscape (7" & 10.1") and ~600dp in portrait
@@ -73,6 +76,23 @@ private fun JBeautyTabletApp(api: ApiClient) {
     var refreshKey by remember { mutableStateOf(0) }
     var activeReceipt by remember { mutableStateOf<Invoice?>(null) }
     var linkedAppointment by remember { mutableStateOf<Appointment?>(null) }
+
+    // Native In-App Auto-Updater state
+    var availableUpdate by remember { mutableStateOf<AndroidUpdateInfo?>(null) }
+    var downloadingUpdate by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableStateOf(0) }
+
+    fun checkForAppUpdate(notifyIfLatest: Boolean = false) {
+        scope.launch {
+            val remote = api.checkAndroidUpdate()
+            val installedCode = AppUpdater.getInstalledVersionCode(context)
+            if (remote != null && remote.versionCode > installedCode) {
+                availableUpdate = remote
+            } else if (notifyIfLatest) {
+                Toast.makeText(context, "أنت تستخدم أحدث إصدار من التطبيق (v${AppUpdater.getInstalledVersionName(context)})", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     fun refreshAll() {
         scope.launch {
@@ -93,6 +113,7 @@ private fun JBeautyTabletApp(api: ApiClient) {
 
     LaunchedEffect(Unit) {
         refreshAll()
+        checkForAppUpdate(notifyIfLatest = false)
         while (true) {
             delay(30_000)
             try {
@@ -167,6 +188,7 @@ private fun JBeautyTabletApp(api: ApiClient) {
                     AppTab.SETTINGS -> SettingsScreen(
                         api = api,
                         bootstrap = bootstrap,
+                        onCheckAppUpdate = { checkForAppUpdate(notifyIfLatest = true) },
                         onRefreshBootstrap = { refreshAll() },
                     )
                 }
@@ -333,6 +355,63 @@ private fun JBeautyTabletApp(api: ApiClient) {
             onChanged = { updated ->
                 if (updated != null) activeReceipt = updated
                 refreshAll()
+            },
+        )
+    }
+
+    // 1-Tap Native In-App Update Dialog (pops automatically when a newer APK is published)
+    availableUpdate?.let { upd ->
+        AlertDialog(
+            onDismissRequest = { if (!downloadingUpdate) availableUpdate = null },
+            title = {
+                Text(
+                    text = "تحديث جديد للبرنامج (v${upd.versionName})",
+                    fontWeight = FontWeight.ExtraBold,
+                    color = JBeautyColors.Plum,
+                    fontSize = 15.5.sp,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(upd.notesAr, fontSize = 13.sp, color = JBeautyColors.TextPrimary)
+                    if (downloadingUpdate) {
+                        LinearProgressIndicator(
+                            progress = { (downloadProgress / 100f).coerceIn(0f, 1f) },
+                            color = JBeautyColors.Plum,
+                            trackColor = JBeautyColors.PeonySoft,
+                            modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(99.dp)),
+                        )
+                        Text("جاري تحميل التحديث... $downloadProgress%", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = JBeautyColors.Plum)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !downloadingUpdate,
+                    colors = ButtonDefaults.buttonColors(containerColor = JBeautyColors.Plum),
+                    onClick = {
+                        scope.launch {
+                            downloadingUpdate = true
+                            downloadProgress = 0
+                            try {
+                                AppUpdater.downloadAndLaunchInstaller(context, upd.apkUrl) { pct ->
+                                    downloadProgress = pct
+                                }
+                            } catch (e: Exception) {
+                                Toast.makeText(context, e.message ?: "تعذر تحميل التحديث", Toast.LENGTH_LONG).show()
+                            } finally {
+                                downloadingUpdate = false
+                            }
+                        }
+                    },
+                ) {
+                    Text(if (downloadingUpdate) "جاري التحميل..." else "تحديث الآن", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                if (!downloadingUpdate) {
+                    TextButton(onClick = { availableUpdate = null }) { Text("لاحقاً") }
+                }
             },
         )
     }

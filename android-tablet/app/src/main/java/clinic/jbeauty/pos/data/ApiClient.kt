@@ -235,6 +235,8 @@ class ApiClient(private val context: Context) {
         clientName: String,
         clientPhone: String,
         discount: Double,
+        promoName: String = "",
+        promoPercent: Double = 0.0,
         notes: String,
         appointmentId: Int?,
         items: List<CartLine>,
@@ -245,6 +247,8 @@ class ApiClient(private val context: Context) {
             put("client_name", clientName)
             put("client_phone", clientPhone)
             put("discount", discount)
+            put("promo_name", if (discount > 0) promoName else "")
+            put("promo_percent", if (discount > 0) promoPercent else 0.0)
             put("notes", notes)
             if (appointmentId != null) put("appointment_id", appointmentId) else put("appointment_id", JSONObject.NULL)
             put("items", JSONArray().apply {
@@ -285,6 +289,8 @@ class ApiClient(private val context: Context) {
                 clientPhone = clientPhone,
                 subtotal = subtotal,
                 discount = discount,
+                promoName = if (discount > 0) promoName else "",
+                promoPercent = if (discount > 0) promoPercent else 0.0,
                 total = total,
                 paidAmount = paid,
                 remainingAmount = (total - paid).coerceAtLeast(0.0),
@@ -673,10 +679,35 @@ class ApiClient(private val context: Context) {
             put("booking_notice_en", s.bookingNoticeEn)
             put("booking_confirm_msg_ar", s.bookingConfirmMsgAr)
             put("booking_confirm_msg_en", s.bookingConfirmMsgEn)
+            put("promo_enabled", if (s.promoEnabled) 1 else 0)
+            put("promo_name_ar", s.promoNameAr)
+            put("promo_name_en", s.promoNameEn)
+            put("promo_percent", s.promoPercent)
+            put("promo_end_date", s.promoEndDate)
+            put("promo_footer_ar", s.promoFooterAr)
+            put("promo_show_in_booking", if (s.promoShowInBooking) 1 else 0)
             put("admin_pin", s.adminPin)
             put("cashier_pin", s.cashierPin)
         }
         sendJson("PUT", "/settings", body)
+    }
+
+    suspend fun checkAndroidUpdate(): AndroidUpdateInfo? = withContext(Dispatchers.IO) {
+        try {
+            val text = executeRawHttp("GET", "/android-update")
+            val o = JSONObject(text)
+            val code = o.optInt("versionCode", 0)
+            val apkUrl = o.optString("apkUrl", "")
+            if (code <= 0 || apkUrl.isBlank()) return@withContext null
+            AndroidUpdateInfo(
+                versionCode = code,
+                versionName = o.optString("versionName", ""),
+                apkUrl = apkUrl,
+                notesAr = o.optString("notesAr", "تحديث جديد للبرنامج"),
+            )
+        } catch (_: Exception) {
+            null
+        }
     }
 
     // ==================== PARSERS ====================
@@ -708,6 +739,13 @@ class ApiClient(private val context: Context) {
         bookingNoticeEn = o.optString("booking_notice_en", ""),
         bookingConfirmMsgAr = o.optString("booking_confirm_msg_ar", ""),
         bookingConfirmMsgEn = o.optString("booking_confirm_msg_en", ""),
+        promoEnabled = o.optInt("promo_enabled", 0) == 1,
+        promoNameAr = o.optString("promo_name_ar", "عرض أسبوع الافتتاح"),
+        promoNameEn = o.optString("promo_name_en", "Opening Week Offer"),
+        promoPercent = o.optDouble("promo_percent", 0.0),
+        promoEndDate = o.optString("promo_end_date", ""),
+        promoFooterAr = o.optString("promo_footer_ar", "تم تطبيق خصم بمناسبة أسبوع الافتتاح — أهلاً بكِ في jBeauty"),
+        promoShowInBooking = o.optInt("promo_show_in_booking", 0) == 1,
         adminPin = o.optString("admin_pin", "1234"),
         cashierPin = o.optString("cashier_pin", "0000"),
     )
@@ -757,6 +795,8 @@ class ApiClient(private val context: Context) {
         shiftId = if (o.isNull("shift_id")) null else o.optInt("shift_id"),
         subtotal = o.optDouble("subtotal", 0.0),
         discount = o.optDouble("discount", 0.0),
+        promoName = o.optString("promo_name", ""),
+        promoPercent = o.optDouble("promo_percent", 0.0),
         total = o.optDouble("total", 0.0),
         paidAmount = o.optDouble("paid_amount", 0.0),
         remainingAmount = o.optDouble("remaining_amount", 0.0),
