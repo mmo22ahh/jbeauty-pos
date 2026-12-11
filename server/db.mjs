@@ -362,16 +362,19 @@ async function seedIfEmpty() {
   const row = await dbGet('SELECT COUNT(*) as c FROM staff');
   if (Number(row?.c || 0) > 0) return;
 
-  await dbRun('INSERT INTO shifts (opened_by, opening_cash, status) VALUES (?, ?, ?)', [
+  // Atomic lock via explicit primary key id=1 prevents duplicate seeding under parallel cold starts
+  const doctorInsert = await dbRun(
+    'INSERT OR IGNORE INTO staff (id, name_ar, name_en, role_ar, role_en, commission_rate, phone) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [1, 'د. جومانه', 'Dr. Jomana', 'طبيبة التجميل اللا جراحي والجلدية', 'Aesthetics & Dermatology Physician', 100, '01000000000']
+  );
+  if (doctorInsert.changes === 0) return;
+
+  await dbRun('INSERT OR IGNORE INTO shifts (id, opened_by, opening_cash, status) VALUES (?, ?, ?, ?)', [
+    1,
     'الكاشير / Cashier',
     0,
     'open',
   ]);
-
-  await dbRun(
-    'INSERT INTO staff (name_ar, name_en, role_ar, role_en, commission_rate, phone) VALUES (?, ?, ?, ?, ?, ?)',
-    ['د. جومانه', 'Dr. Jomana', 'طبيبة التجميل اللا جراحي والجلدية', 'Aesthetics & Dermatology Physician', 100, '01000000000']
-  );
 
   const invDermapen = (await dbRun(
     'INSERT INTO inventory_items (item_type, name_ar, name_en, sku, unit_ar, unit_en, stock_qty, min_stock, cost_price, sell_price, expiry_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
