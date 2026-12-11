@@ -222,7 +222,9 @@ router.put(
       `UPDATE clinic_settings
        SET clinic_name = ?, tagline_ar = ?, tagline_en = ?, phone = ?, address_ar = ?, address_en = ?,
            receipt_footer_ar = ?, receipt_footer_en = ?, tax_rate = ?, open_hour = ?, close_hour = ?,
-           closed_days = ?, admin_pin = ?, cashier_pin = ?
+           closed_days = ?, admin_pin = ?, cashier_pin = ?,
+           booking_enabled = ?, booking_show_hero = ?, booking_hero_image = ?, booking_show_prices = ?,
+           booking_notice_ar = ?, booking_notice_en = ?, booking_confirm_msg_ar = ?, booking_confirm_msg_en = ?
        WHERE id = 1`,
       [
         String(s.clinic_name || 'jBeauty').trim(),
@@ -239,9 +241,18 @@ router.put(
         String(s.closed_days ?? '5').trim(),
         String(s.admin_pin || '1234').trim(),
         String(s.cashier_pin || '0000').trim(),
+        s.booking_enabled !== undefined ? (Number(s.booking_enabled) ? 1 : 0) : 1,
+        s.booking_show_hero !== undefined ? (Number(s.booking_show_hero) ? 1 : 0) : 1,
+        String(s.booking_hero_image || '').trim(),
+        s.booking_show_prices !== undefined ? (Number(s.booking_show_prices) ? 1 : 0) : 1,
+        String(s.booking_notice_ar || '').trim(),
+        String(s.booking_notice_en || '').trim(),
+        String(s.booking_confirm_msg_ar || '').trim(),
+        String(s.booking_confirm_msg_en || '').trim(),
       ]
     );
-    res.json(await dbGet('SELECT * FROM clinic_settings WHERE id = 1'));
+    const updated = await dbGet('SELECT * FROM clinic_settings WHERE id = 1');
+    res.json(updated ? { ...updated, github_token: updated.github_token ? '***' : '' } : null);
   })
 );
 
@@ -1749,7 +1760,12 @@ router.get(
          WHERE appointment_date = ? AND status IN ('pending', 'confirmed')`,
         [date]
       ),
-      dbGet('SELECT clinic_name, tagline_ar, tagline_en, phone, address_ar, address_en, open_hour, close_hour, closed_days FROM clinic_settings WHERE id = 1'),
+      dbGet(
+        `SELECT clinic_name, tagline_ar, tagline_en, phone, address_ar, address_en, open_hour, close_hour, closed_days,
+                booking_enabled, booking_show_hero, booking_hero_image, booking_show_prices,
+                booking_notice_ar, booking_notice_en, booking_confirm_msg_ar, booking_confirm_msg_en
+         FROM clinic_settings WHERE id = 1`
+      ),
     ]);
 
     res.json({
@@ -1763,6 +1779,14 @@ router.get(
         open_hour: settings?.open_hour ?? 12,
         close_hour: settings?.close_hour ?? 21,
         closed_days: settings?.closed_days ?? '5',
+        booking_enabled: settings?.booking_enabled !== 0,
+        booking_show_hero: settings?.booking_show_hero !== 0,
+        booking_hero_image: settings?.booking_hero_image || '',
+        booking_show_prices: settings?.booking_show_prices !== 0,
+        booking_notice_ar: settings?.booking_notice_ar || '',
+        booking_notice_en: settings?.booking_notice_en || '',
+        booking_confirm_msg_ar: settings?.booking_confirm_msg_ar || '',
+        booking_confirm_msg_en: settings?.booking_confirm_msg_en || '',
       },
       services,
       staff,

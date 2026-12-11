@@ -367,6 +367,14 @@ export function ensureReady() {
       await safeAlter("ALTER TABLE clinic_settings ADD COLUMN last_backup_status TEXT NOT NULL DEFAULT ''");
       await safeAlter("ALTER TABLE expenses ADD COLUMN payment_method TEXT NOT NULL DEFAULT 'cash'");
       await safeAlter("ALTER TABLE treasury_movements ADD COLUMN payment_method TEXT NOT NULL DEFAULT 'cash'");
+      await safeAlter('ALTER TABLE clinic_settings ADD COLUMN booking_enabled INTEGER NOT NULL DEFAULT 1');
+      await safeAlter('ALTER TABLE clinic_settings ADD COLUMN booking_show_hero INTEGER NOT NULL DEFAULT 1');
+      await safeAlter("ALTER TABLE clinic_settings ADD COLUMN booking_hero_image TEXT NOT NULL DEFAULT ''");
+      await safeAlter('ALTER TABLE clinic_settings ADD COLUMN booking_show_prices INTEGER NOT NULL DEFAULT 1');
+      await safeAlter("ALTER TABLE clinic_settings ADD COLUMN booking_notice_ar TEXT NOT NULL DEFAULT ''");
+      await safeAlter("ALTER TABLE clinic_settings ADD COLUMN booking_notice_en TEXT NOT NULL DEFAULT ''");
+      await safeAlter("ALTER TABLE clinic_settings ADD COLUMN booking_confirm_msg_ar TEXT NOT NULL DEFAULT ''");
+      await safeAlter("ALTER TABLE clinic_settings ADD COLUMN booking_confirm_msg_en TEXT NOT NULL DEFAULT ''");
       await seedIfEmpty();
     })();
   }

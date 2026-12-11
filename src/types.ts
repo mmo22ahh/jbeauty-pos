@@ -22,6 +22,14 @@ export interface ClinicSettings {
   github_branch?: string;
   last_backup_at?: string;
   last_backup_status?: string;
+  booking_enabled?: number;
+  booking_show_hero?: number;
+  booking_hero_image?: string;
+  booking_show_prices?: number;
+  booking_notice_ar?: string;
+  booking_notice_en?: string;
+  booking_confirm_msg_ar?: string;
+  booking_confirm_msg_en?: string;
 }
 
 export type PaymentMethod = 'cash' | 'visa' | 'instapay' | 'wallet';
