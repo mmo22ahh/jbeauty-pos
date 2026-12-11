@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -23,6 +22,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import clinic.jbeauty.pos.data.*
+import clinic.jbeauty.pos.ui.components.CompactActionButton
+import clinic.jbeauty.pos.ui.components.CompactPill
+import clinic.jbeauty.pos.ui.components.CompactTextField
 import clinic.jbeauty.pos.ui.components.StatusBadge
 import clinic.jbeauty.pos.ui.theme.JBeautyColors
 import kotlinx.coroutines.launch
@@ -63,121 +65,106 @@ fun BookingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column {
-                Text("الحجوزات", style = MaterialTheme.typography.headlineMedium, color = JBeautyColors.Plum)
-                Text("الحجوزات الأونلاين ومواعيد العيادة", style = MaterialTheme.typography.bodyMedium)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
+            Text("الحجوزات (${appointments.size})", style = MaterialTheme.typography.headlineMedium, color = JBeautyColors.Plum)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                CompactActionButton(
+                    label = "نسخ رابط الحجز",
+                    icon = Icons.Default.ContentCopy,
+                    outlined = true,
                     onClick = {
                         val url = "${api.getBaseUrl()}/book"
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         cm.setPrimaryClip(ClipData.newPlainText("booking_link", url))
                         Toast.makeText(context, "تم نسخ رابط الحجز الأونلاين", Toast.LENGTH_SHORT).show()
                     },
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("نسخ رابط الحجز", fontWeight = FontWeight.Bold)
-                }
-                Button(
+                )
+                CompactActionButton(
+                    label = "حجز جديد",
+                    icon = Icons.Default.Add,
                     onClick = { showAddDialog = true },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = JBeautyColors.Plum),
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("حجز جديد", fontWeight = FontWeight.Bold)
-                }
-                IconButton(onClick = { load() }) {
-                    Icon(Icons.Default.Refresh, contentDescription = "تحديث", tint = JBeautyColors.Plum)
+                )
+                IconButton(onClick = { load() }, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Default.Refresh, contentDescription = "تحديث", tint = JBeautyColors.Plum, modifier = Modifier.size(19.dp))
                 }
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("all" to "الكل", "pending" to "قيد الانتظار", "confirmed" to "مؤكد", "completed" to "تم الحضور", "cancelled" to "ملغي").forEach { (k, lbl) ->
-                FilterChip(
-                    selected = statusFilter == k,
-                    onClick = { statusFilter = k },
-                    label = { Text(lbl, fontWeight = FontWeight.Bold) },
-                )
+                CompactPill(label = lbl, selected = statusFilter == k, onClick = { statusFilter = k })
             }
         }
 
         if (loading && appointments.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = JBeautyColors.Plum)
+                CircularProgressIndicator(color = JBeautyColors.Plum, modifier = Modifier.size(28.dp))
             }
         } else if (appointments.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("لا توجد حجوزات في هذا القسم حالياً", color = JBeautyColors.TextMuted)
+                Text("لا توجد حجوزات في هذا القسم حالياً", color = JBeautyColors.TextMuted, fontSize = 13.sp)
             }
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(appointments, key = { it.id }) { appt ->
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = Color.White,
                         border = BorderStroke(1.dp, JBeautyColors.Border),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text(
                                         text = "${appt.clientName} • ${appt.clientPhone}",
                                         fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 15.5.sp,
+                                        fontSize = 13.5.sp,
                                         color = JBeautyColors.TextPrimary,
                                     )
-                                    Text(
-                                        text = "${appt.serviceNameAr} (${formatMoney(appt.price)})",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp,
-                                        color = JBeautyColors.Plum,
-                                    )
-                                    Text(
-                                        text = "${appt.appointmentDate} — الساعة ${formatTime12Ar(appt.appointmentTime)} • كود: ${appt.bookingCode}",
-                                        fontSize = 13.sp,
-                                        color = JBeautyColors.TextSecondary,
+                                    StatusBadge(
+                                        text = appointmentStatusLabel(appt.status),
+                                        bg = when (appt.status) {
+                                            "confirmed", "completed" -> JBeautyColors.EmeraldSoft
+                                            "cancelled" -> JBeautyColors.RoseSoft
+                                            else -> JBeautyColors.AmberSoft
+                                        },
+                                        fg = when (appt.status) {
+                                            "confirmed", "completed" -> JBeautyColors.Emerald
+                                            "cancelled" -> JBeautyColors.Rose
+                                            else -> JBeautyColors.Amber
+                                        },
                                     )
                                 }
-                                StatusBadge(
-                                    text = appointmentStatusLabel(appt.status),
-                                    bg = when (appt.status) {
-                                        "confirmed", "completed" -> JBeautyColors.EmeraldSoft
-                                        "cancelled" -> JBeautyColors.RoseSoft
-                                        else -> JBeautyColors.AmberSoft
-                                    },
-                                    fg = when (appt.status) {
-                                        "confirmed", "completed" -> JBeautyColors.Emerald
-                                        "cancelled" -> JBeautyColors.Rose
-                                        else -> JBeautyColors.Amber
-                                    },
+                                Text(
+                                    text = "${appt.serviceNameAr} (${formatMoney(appt.price)})",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.5.sp,
+                                    color = JBeautyColors.Plum,
+                                )
+                                Text(
+                                    text = "${appt.appointmentDate} — ${formatTime12Ar(appt.appointmentTime)} • كود: ${appt.bookingCode}",
+                                    fontSize = 11.5.sp,
+                                    color = JBeautyColors.TextSecondary,
                                 )
                             }
 
-                            if (appt.notes.isNotBlank()) {
-                                Text("ملاحظة: ${appt.notes}", fontSize = 13.sp, color = JBeautyColors.TextSecondary)
-                            }
-
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (appt.status == "pending") {
-                                    Button(
+                                    CompactActionButton(
+                                        label = "تأكيد",
+                                        containerColor = JBeautyColors.Emerald,
                                         onClick = {
                                             scope.launch {
                                                 try {
@@ -188,22 +175,18 @@ fun BookingsScreen(
                                                 }
                                             }
                                         },
-                                        colors = ButtonDefaults.buttonColors(containerColor = JBeautyColors.Emerald),
-                                        shape = RoundedCornerShape(10.dp),
-                                    ) { Text("تأكيد الموعد", fontWeight = FontWeight.Bold) }
+                                    )
                                 }
                                 if (appt.status != "cancelled" && appt.status != "completed") {
-                                    Button(
+                                    CompactActionButton(
+                                        label = "كاشير",
+                                        icon = Icons.Default.PointOfSale,
                                         onClick = { onCheckoutAppointment(appt) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = JBeautyColors.Plum),
-                                        shape = RoundedCornerShape(10.dp),
-                                    ) {
-                                        Icon(Icons.Default.PointOfSale, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("تحويل للكاشير", fontWeight = FontWeight.Bold)
-                                    }
+                                    )
                                 }
-                                OutlinedButton(
+                                CompactActionButton(
+                                    label = "واتساب",
+                                    outlined = true,
                                     onClick = {
                                         NativeShareUtils.openWhatsAppChat(
                                             context,
@@ -211,19 +194,23 @@ fun BookingsScreen(
                                             "أهلاً ${appt.clientName}، نؤكد موعدك في عيادة ${bootstrap.settings.clinicName} لجلسة ${appt.serviceNameAr} يوم ${appt.appointmentDate} الساعة ${formatTime12Ar(appt.appointmentTime)}."
                                         )
                                     },
-                                    shape = RoundedCornerShape(10.dp),
-                                ) { Text("واتساب", fontWeight = FontWeight.Bold) }
+                                )
                                 if (appt.status != "cancelled") {
-                                    TextButton(onClick = {
-                                        scope.launch {
-                                            try {
-                                                api.updateAppointmentStatus(appt.id, "cancelled")
-                                                load()
-                                                onRefreshBootstrap()
-                                            } catch (_: Exception) {
+                                    IconButton(
+                                        onClick = {
+                                            scope.launch {
+                                                try {
+                                                    api.updateAppointmentStatus(appt.id, "cancelled")
+                                                    load()
+                                                    onRefreshBootstrap()
+                                                } catch (_: Exception) {
+                                                }
                                             }
-                                        }
-                                    }) { Text("إلغاء", color = JBeautyColors.Rose) }
+                                        },
+                                        modifier = Modifier.size(34.dp),
+                                    ) {
+                                        Icon(Icons.Default.Cancel, contentDescription = "إلغاء", tint = JBeautyColors.Rose, modifier = Modifier.size(18.dp))
+                                    }
                                 }
                             }
                         }
@@ -244,29 +231,32 @@ fun BookingsScreen(
 
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
-            title = { Text("تسجيل حجز جديد", fontWeight = FontWeight.Bold) },
+            title = { Text("تسجيل حجز جديد", fontWeight = FontWeight.Bold, fontSize = 15.sp) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("اسم العميلة") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("رقم الموبايل") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CompactTextField(value = name, onValueChange = { name = it }, placeholder = "اسم العميلة", modifier = Modifier.fillMaxWidth())
+                    CompactTextField(value = phone, onValueChange = { phone = it }, placeholder = "رقم الموبايل", keyboardType = KeyboardType.Phone, modifier = Modifier.fillMaxWidth())
                     Box {
-                        OutlinedButton(onClick = { serviceMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
-                            Text(selectedService?.nameAr ?: "اختيار الجلسة")
-                        }
+                        CompactActionButton(
+                            label = selectedService?.nameAr ?: "اختيار الجلسة",
+                            outlined = true,
+                            onClick = { serviceMenuExpanded = true },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                         DropdownMenu(expanded = serviceMenuExpanded, onDismissRequest = { serviceMenuExpanded = false }) {
                             bootstrap.catalog.forEach { item ->
                                 DropdownMenuItem(
-                                    text = { Text("${item.nameAr} (${formatMoney(item.price)})") },
+                                    text = { Text("${item.nameAr} (${formatMoney(item.price)})", fontSize = 13.sp) },
                                     onClick = { selectedService = item; serviceMenuExpanded = false },
                                 )
                             }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = date, onValueChange = { date = it }, label = { Text("التاريخ") }, singleLine = true, modifier = Modifier.weight(1f))
-                        OutlinedTextField(value = time, onValueChange = { time = it }, label = { Text("الساعة (مثال 14:00)") }, singleLine = true, modifier = Modifier.weight(1f))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CompactTextField(value = date, onValueChange = { date = it }, placeholder = "YYYY-MM-DD", modifier = Modifier.weight(1f))
+                        CompactTextField(value = time, onValueChange = { time = it }, placeholder = "14:00", modifier = Modifier.weight(1f))
                     }
-                    OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("ملاحظات") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    CompactTextField(value = notes, onValueChange = { notes = it }, placeholder = "ملاحظات (اختياري)", modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {

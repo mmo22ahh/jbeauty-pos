@@ -18,6 +18,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import clinic.jbeauty.pos.data.*
+import clinic.jbeauty.pos.ui.components.CompactPill
+import clinic.jbeauty.pos.ui.components.CompactTextField
 import clinic.jbeauty.pos.ui.components.StatusBadge
 import clinic.jbeauty.pos.ui.theme.JBeautyColors
 import kotlinx.coroutines.launch
@@ -51,100 +53,89 @@ fun InvoicesScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("الفواتير", style = MaterialTheme.typography.headlineMedium, color = JBeautyColors.Plum)
-            IconButton(onClick = { load() }) {
-                Icon(Icons.Default.Refresh, contentDescription = "تحديث", tint = JBeautyColors.Plum)
+            Text("الفواتير (${invoices.size})", style = MaterialTheme.typography.headlineMedium, color = JBeautyColors.Plum)
+            IconButton(onClick = { load() }, modifier = Modifier.size(34.dp)) {
+                Icon(Icons.Default.Refresh, contentDescription = "تحديث", tint = JBeautyColors.Plum, modifier = Modifier.size(19.dp))
             }
         }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OutlinedTextField(
+            CompactTextField(
                 value = query,
                 onValueChange = { query = it; load() },
-                placeholder = { Text("ابحث برقم الفاتورة أو اسم العميلة أو الموبايل...") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color.White,
-                    unfocusedContainerColor = Color.White,
-                ),
+                placeholder = "ابحث برقم الفاتورة أو العميلة أو الموبايل...",
+                leadingIcon = Icons.Default.Search,
                 modifier = Modifier.weight(1f),
             )
             listOf("all" to "الكل", "paid" to "مدفوعة", "partial" to "متبقي", "refunded" to "مرتجع").forEach { (k, lbl) ->
-                FilterChip(
-                    selected = statusFilter == k,
-                    onClick = { statusFilter = k },
-                    label = { Text(lbl, fontWeight = FontWeight.Bold) },
-                )
+                CompactPill(label = lbl, selected = statusFilter == k, onClick = { statusFilter = k })
             }
         }
 
         if (loading && invoices.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = JBeautyColors.Plum)
+                CircularProgressIndicator(color = JBeautyColors.Plum, modifier = Modifier.size(28.dp))
             }
         } else if (invoices.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("لا توجد فواتير مطابقة حالياً", color = JBeautyColors.TextMuted)
+                Text("لا توجد فواتير مطابقة حالياً", color = JBeautyColors.TextMuted, fontSize = 13.sp)
             }
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 items(invoices, key = { it.id }) { inv ->
                     Surface(
                         onClick = { onOpenInvoice(inv) },
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = Color.White,
                         border = BorderStroke(1.dp, JBeautyColors.Border),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
-                            modifier = Modifier.padding(16.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Surface(
                                     color = JBeautyColors.PeonySoft,
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.size(44.dp),
+                                    shape = RoundedCornerShape(9.dp),
+                                    modifier = Modifier.size(34.dp),
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Default.Receipt, contentDescription = null, tint = JBeautyColors.Plum)
+                                        Icon(Icons.Default.Receipt, contentDescription = null, tint = JBeautyColors.Plum, modifier = Modifier.size(18.dp))
                                     }
                                 }
                                 Column {
                                     Text(
                                         text = "${inv.invoiceNo} • ${inv.clientName.ifBlank { "عميل سريع" }}",
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 15.sp,
+                                        fontSize = 13.5.sp,
                                         color = JBeautyColors.TextPrimary,
                                     )
                                     Text(
                                         text = "${formatDateTimeShort(inv.createdAt)} • ${paymentMethodLabel(inv.paymentMethod)}",
-                                        fontSize = 13.sp,
+                                        fontSize = 11.5.sp,
                                         color = JBeautyColors.TextSecondary,
                                     )
                                 }
                             }
-                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(formatMoney(inv.total), fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = JBeautyColors.Plum)
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 StatusBadge(
                                     text = when {
                                         inv.isRefunded -> "مرتجع"
@@ -162,6 +153,7 @@ fun InvoicesScreen(
                                         else -> JBeautyColors.Emerald
                                     },
                                 )
+                                Text(formatMoney(inv.total), fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = JBeautyColors.Plum)
                             }
                         }
                     }

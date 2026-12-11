@@ -83,10 +83,10 @@ fun ReceiptDialog(
     ) {
         Surface(
             modifier = Modifier
-                .widthIn(min = 340.dp, max = 560.dp)
-                .fillMaxWidth(0.92f)
-                .heightIn(max = 760.dp),
-            shape = RoundedCornerShape(22.dp),
+                .widthIn(min = 320.dp, max = 470.dp)
+                .fillMaxWidth(0.90f)
+                .heightIn(max = 540.dp),
+            shape = RoundedCornerShape(18.dp),
             color = JBeautyColors.Surface,
             tonalElevation = 0.dp,
             border = BorderStroke(1.dp, JBeautyColors.Border),
@@ -94,8 +94,8 @@ fun ReceiptDialog(
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
-                    .padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 // Header
                 Row(
@@ -542,14 +542,18 @@ fun StatusBadge(text: String, bg: Color, fg: Color) {
 @Composable
 fun PaymentMethodCycleChip(selected: String, onChange: (String) -> Unit) {
     val methods = listOf("cash", "visa", "instapay", "wallet")
-    OutlinedButton(
+    Surface(
         onClick = {
             val next = methods[(methods.indexOf(selected) + 1) % methods.size]
             onChange(next)
         },
-        shape = RoundedCornerShape(10.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        shape = RoundedCornerShape(9.dp),
+        color = JBeautyColors.PeonySoft,
+        border = BorderStroke(1.dp, JBeautyColors.Peony),
+        modifier = Modifier.height(38.dp),
     ) {
-        Text(paymentMethodLabel(selected), fontWeight = FontWeight.Bold, color = JBeautyColors.Plum)
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+            Text(paymentMethodLabel(selected), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = JBeautyColors.Plum, maxLines = 1)
+        }
     }
 }

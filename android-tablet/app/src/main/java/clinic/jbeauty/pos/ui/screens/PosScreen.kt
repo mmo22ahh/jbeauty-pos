@@ -10,11 +10,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
@@ -32,12 +30,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import clinic.jbeauty.pos.data.*
+import clinic.jbeauty.pos.ui.components.CompactActionButton
+import clinic.jbeauty.pos.ui.components.CompactPill
+import clinic.jbeauty.pos.ui.components.CompactTextField
+import clinic.jbeauty.pos.ui.components.PaymentMethodCycleChip
 import clinic.jbeauty.pos.ui.theme.JBeautyColors
 import kotlinx.coroutines.launch
 
 @Composable
 fun PosScreen(
     isTablet: Boolean,
+    isCompactTablet: Boolean,
     bootstrap: BootstrapData,
     api: ApiClient,
     linkedAppointment: Appointment?,
@@ -79,7 +82,6 @@ fun PosScreen(
 
     val defaultStaffId = bootstrap.staff.firstOrNull()?.id
 
-    // Pre-fill POS when arriving from "تحويل للكاشير" in Bookings
     LaunchedEffect(linkedAppointment?.id) {
         if (linkedAppointment != null) {
             val matchedClient = bootstrap.clients.find {
@@ -196,95 +198,63 @@ fun PosScreen(
     }
 
     val catalogPane: @Composable (Modifier) -> Unit = { mod ->
-        Column(modifier = mod, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // Search + Custom item button
+        Column(modifier = mod, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Compact Search + Custom Item Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedTextField(
+                CompactTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("ابحث عن جلسة أو باقة...") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = JBeautyColors.TextMuted) },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(18.dp))
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color.White,
-                        unfocusedContainerColor = Color.White,
-                        focusedBorderColor = JBeautyColors.Plum,
-                        unfocusedBorderColor = JBeautyColors.Border,
-                    ),
+                    placeholder = "ابحث عن جلسة أو باقة...",
+                    leadingIcon = Icons.Default.Search,
                     modifier = Modifier.weight(1f),
                 )
-                FilledTonalButton(
+                CompactActionButton(
+                    label = "بند حر",
+                    icon = Icons.Default.Add,
+                    containerColor = JBeautyColors.PeonySoft,
+                    contentColor = JBeautyColors.Plum,
                     onClick = { showCustomItemDialog = true },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = JBeautyColors.PeonySoft,
-                        contentColor = JBeautyColors.Plum,
-                    ),
-                    modifier = Modifier.height(54.dp),
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("بند حر", fontWeight = FontWeight.Bold)
-                }
+                )
             }
 
-            // Category Pills
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Compact Category Pills
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(categories) { cat ->
-                    val active = cat == selectedCategory
-                    Surface(
-                        color = if (active) JBeautyColors.Plum else Color.White,
-                        contentColor = if (active) Color.White else JBeautyColors.TextSecondary,
-                        shape = RoundedCornerShape(999.dp),
-                        border = BorderStroke(1.dp, if (active) JBeautyColors.Plum else JBeautyColors.Border),
-                        modifier = Modifier.clickable { selectedCategory = cat },
-                    ) {
-                        Text(
-                            text = cat,
-                            color = if (active) Color.White else JBeautyColors.TextSecondary,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.5.sp,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-                        )
-                    }
+                    CompactPill(
+                        label = cat,
+                        selected = cat == selectedCategory,
+                        onClick = { selectedCategory = cat },
+                    )
                 }
             }
 
-            // Services Grid
+            // Dense, Crisp Service Grid (3 columns on Samsung Tab A 2016)
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = if (isTablet) 195.dp else 155.dp),
-                horizontalArrangement = Arrangement.spacedBy(11.dp),
-                verticalArrangement = Arrangement.spacedBy(11.dp),
-                contentPadding = PaddingValues(bottom = if (isTablet) 12.dp else 90.dp),
+                columns = GridCells.Adaptive(minSize = if (isTablet) 144.dp else 140.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = if (isTablet) 8.dp else 74.dp),
                 modifier = Modifier.weight(1f),
             ) {
                 items(filteredCatalog, key = { it.id }) { item ->
                     val inCartQty = cart.find { it.catalogId == item.id }?.qty ?: 0
                     Surface(
                         onClick = { addCatalogToCart(item) },
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = if (inCartQty > 0) JBeautyColors.PeonySoft else Color.White,
                         border = BorderStroke(
-                            width = if (inCartQty > 0) 1.6.dp else 1.dp,
+                            width = if (inCartQty > 0) 1.5.dp else 1.dp,
                             color = if (inCartQty > 0) JBeautyColors.Plum else JBeautyColors.Border,
                         ),
                     ) {
                         Column(
                             modifier = Modifier
-                                .padding(15.dp)
-                                .defaultMinSize(minHeight = 104.dp),
+                                .padding(horizontal = 10.dp, vertical = 9.dp)
+                                .defaultMinSize(minHeight = 76.dp),
                             verticalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Row(
@@ -294,7 +264,7 @@ fun PosScreen(
                             ) {
                                 Text(
                                     text = if (item.sessionsCount > 1) "${item.sessionsCount} جلسات" else item.categoryAr,
-                                    fontSize = 11.5.sp,
+                                    fontSize = 10.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = JBeautyColors.TextMuted,
                                     maxLines = 1,
@@ -304,29 +274,28 @@ fun PosScreen(
                                 if (inCartQty > 0) {
                                     Box(
                                         modifier = Modifier
-                                            .size(24.dp)
+                                            .size(20.dp)
                                             .clip(CircleShape)
                                             .background(JBeautyColors.Plum),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        Text("$inCartQty", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                                        Text("$inCartQty", color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold)
                                     }
                                 }
                             }
-                            Spacer(Modifier.height(6.dp))
                             Text(
                                 text = item.nameAr,
-                                fontSize = 15.sp,
+                                fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = JBeautyColors.TextPrimary,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
-                                lineHeight = 20.sp,
+                                lineHeight = 16.sp,
+                                modifier = Modifier.padding(vertical = 3.dp),
                             )
-                            Spacer(Modifier.height(10.dp))
                             Text(
                                 text = formatMoney(item.price),
-                                fontSize = 15.5.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = JBeautyColors.Plum,
                             )
@@ -340,15 +309,15 @@ fun PosScreen(
     val checkoutPane: @Composable (Modifier) -> Unit = { mod ->
         Surface(
             modifier = mod,
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(14.dp),
             color = Color.White,
             border = BorderStroke(1.dp, JBeautyColors.Border),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(11.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 // Header
                 Row(
@@ -356,72 +325,81 @@ fun PosScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("الفاتورة الحالية", style = MaterialTheme.typography.titleMedium, color = JBeautyColors.Plum)
+                    Text(
+                        text = if (cart.isEmpty()) "الفاتورة الحالية" else "الفاتورة (${cart.sumOf { it.qty }})",
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 13.5.sp,
+                        color = JBeautyColors.Plum,
+                    )
                     if (cart.isNotEmpty()) {
-                        TextButton(
-                            onClick = { cart = emptyList(); onClearLinkedAppointment() },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        ) {
-                            Text("مسح", color = JBeautyColors.Rose, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        }
+                        Text(
+                            text = "مسح",
+                            color = JBeautyColors.Rose,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { cart = emptyList(); onClearLinkedAppointment() }
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
                     }
                 }
 
-                // Client selection strip
+                // Compact Client Selector
                 if (selectedClient != null) {
                     Surface(
                         color = JBeautyColors.PeonySoft,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(9.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(selectedClient!!.name, fontWeight = FontWeight.Bold, color = JBeautyColors.Plum, fontSize = 14.sp)
+                                Text(selectedClient!!.name, fontWeight = FontWeight.Bold, color = JBeautyColors.Plum, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (selectedClient!!.phone.isNotBlank()) {
-                                    Text(selectedClient!!.phone, color = JBeautyColors.TextSecondary, fontSize = 12.sp)
+                                    Text(selectedClient!!.phone, color = JBeautyColors.TextSecondary, fontSize = 11.sp)
                                 }
                             }
-                            IconButton(onClick = { selectedClient = null }, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Default.Close, contentDescription = null, tint = JBeautyColors.Plum, modifier = Modifier.size(18.dp))
-                            }
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = null,
+                                tint = JBeautyColors.Plum,
+                                modifier = Modifier.size(16.dp).clickable { selectedClient = null },
+                            )
                         }
                     }
                 } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CompactTextField(
                             value = quickClientName,
                             onValueChange = { quickClientName = it },
-                            placeholder = { Text("اسم العميلة", fontSize = 13.sp) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(11.dp),
+                            placeholder = "اسم العميلة",
                             modifier = Modifier.weight(1f),
                         )
-                        OutlinedTextField(
+                        CompactTextField(
                             value = quickClientPhone,
                             onValueChange = { quickClientPhone = it },
-                            placeholder = { Text("الموبايل", fontSize = 13.sp) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                            shape = RoundedCornerShape(11.dp),
+                            placeholder = "الموبايل",
+                            keyboardType = KeyboardType.Phone,
                             modifier = Modifier.weight(1f),
                         )
-                        FilledTonalIconButton(
+                        Surface(
                             onClick = { showClientPicker = true },
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = JBeautyColors.PeonySoft,
-                                contentColor = JBeautyColors.Plum,
-                            ),
+                            shape = RoundedCornerShape(9.dp),
+                            color = JBeautyColors.PeonySoft,
+                            modifier = Modifier.size(38.dp),
                         ) {
-                            Icon(Icons.Default.People, contentDescription = "اختيار عميلة")
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.People, contentDescription = "العملاء", tint = JBeautyColors.Plum, modifier = Modifier.size(18.dp))
+                            }
                         }
                     }
                 }
 
-                // Cart items list (scrollable middle section)
+                // Scrollable Cart Items (spacious even on 600dp tall tablets)
                 if (cart.isEmpty()) {
                     Box(
                         modifier = Modifier
@@ -429,37 +407,37 @@ fun PosScreen(
                             .fillMaxWidth(),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Default.PointOfSale, contentDescription = null, tint = JBeautyColors.BorderStrong, modifier = Modifier.size(40.dp))
-                            Text("اضغط على أي جلسة لإضافتها للفاتورة", color = JBeautyColors.TextMuted, fontSize = 14.sp)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(Icons.Default.PointOfSale, contentDescription = null, tint = JBeautyColors.BorderStrong, modifier = Modifier.size(28.dp))
+                            Text("اضغط على أي جلسة لإضافتها", color = JBeautyColors.TextMuted, fontSize = 12.sp)
                         }
                     }
                 } else {
                     LazyColumn(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         items(cart, key = { it.key }) { line ->
                             Surface(
                                 color = JBeautyColors.SurfaceSoft,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(9.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(line.nameAr, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(formatMoney(line.unitPrice * line.qty), color = JBeautyColors.Plum, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                        Text(line.nameAr, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(formatMoney(line.unitPrice * line.qty), color = JBeautyColors.Plum, fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
                                     }
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                         SmallQtyButton(Icons.Default.Remove) {
                                             cart = if (line.qty <= 1) cart.filterNot { it.key == line.key }
                                             else cart.map { if (it.key == line.key) it.copy(qty = it.qty - 1) else it }
                                         }
-                                        Text("${line.qty}", fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 4.dp))
+                                        Text("${line.qty}", fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 3.dp))
                                         SmallQtyButton(Icons.Default.Add) {
                                             cart = cart.map { if (it.key == line.key) it.copy(qty = it.qty + 1) else it }
                                         }
@@ -472,46 +450,41 @@ fun PosScreen(
 
                 HorizontalDivider(color = JBeautyColors.Border)
 
-                // Discount + Paid input row
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+                // Compact Discount & Paid Row
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CompactTextField(
                         value = discountText,
                         onValueChange = { discountText = it },
-                        label = { Text("خصم", fontSize = 12.sp) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        shape = RoundedCornerShape(11.dp),
-                        modifier = Modifier.weight(1f),
+                        placeholder = "خصم ج.م",
+                        keyboardType = KeyboardType.Number,
+                        modifier = Modifier.weight(0.9f),
                     )
                     if (!splitMode) {
-                        OutlinedTextField(
+                        CompactTextField(
                             value = customPaidText,
                             onValueChange = { customPaidText = it },
-                            label = { Text("المدفوع (فارغ = كامل)", fontSize = 11.5.sp) },
-                            placeholder = { Text(formatMoney(total), fontSize = 12.sp) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            shape = RoundedCornerShape(11.dp),
+                            placeholder = "المدفوع (فارغ = كامل)",
+                            keyboardType = KeyboardType.Number,
                             modifier = Modifier.weight(1.3f),
                         )
                     }
                 }
 
                 // Payment Methods Capsule
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("طريقة الدفع", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = JBeautyColors.TextSecondary)
+                        Text("طريقة الدفع", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = JBeautyColors.TextSecondary)
                         Text(
-                            text = if (splitMode) "رجوع لدفع واحد" else "دفع مقسم؟",
-                            fontSize = 12.5.sp,
+                            text = if (splitMode) "دفع واحد" else "دفع مقسم؟",
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = JBeautyColors.Plum,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(6.dp))
                                 .clickable {
                                     splitMode = !splitMode
                                     if (splitMode && splitLines.all { it.amountText.isBlank() } && total > 0) {
@@ -519,25 +492,25 @@ fun PosScreen(
                                         splitLines = listOf(SplitPaymentLine("cash", half), SplitPaymentLine("visa", (total - half.toDouble()).toInt().toString()))
                                     }
                                 }
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                .padding(horizontal = 4.dp, vertical = 1.dp),
                         )
                     }
 
                     if (!splitMode) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("cash" to "كاش", "visa" to "فيزا", "instapay" to "إنستا باي", "wallet" to "فودافون").forEach { (key, label) ->
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf("cash" to "كاش", "visa" to "فيزا", "instapay" to "إنستا", "wallet" to "فودافون").forEach { (key, label) ->
                                 val active = paymentMethod == key
                                 Surface(
                                     onClick = { paymentMethod = key },
                                     modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(8.dp),
                                     color = if (active) JBeautyColors.Plum else JBeautyColors.SurfaceSoft,
                                     border = BorderStroke(1.dp, if (active) JBeautyColors.Plum else JBeautyColors.Border),
                                 ) {
-                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 10.dp, horizontal = 2.dp)) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 7.dp, horizontal = 2.dp)) {
                                         Text(
                                             text = label,
-                                            fontSize = 12.sp,
+                                            fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = if (active) Color.White else JBeautyColors.TextPrimary,
                                             maxLines = 1,
@@ -547,24 +520,22 @@ fun PosScreen(
                             }
                         }
                     } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             splitLines.forEachIndexed { idx, line ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    clinic.jbeauty.pos.ui.components.PaymentMethodCycleChip(
+                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    PaymentMethodCycleChip(
                                         selected = line.method,
                                         onChange = { m ->
                                             splitLines = splitLines.toMutableList().also { it[idx] = line.copy(method = m) }
                                         },
                                     )
-                                    OutlinedTextField(
+                                    CompactTextField(
                                         value = line.amountText,
                                         onValueChange = { v ->
                                             splitLines = splitLines.toMutableList().also { it[idx] = line.copy(amountText = v) }
                                         },
-                                        singleLine = true,
-                                        placeholder = { Text("المبلغ") },
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                        shape = RoundedCornerShape(10.dp),
+                                        placeholder = "المبلغ",
+                                        keyboardType = KeyboardType.Number,
                                         modifier = Modifier.weight(1f),
                                     )
                                 }
@@ -574,22 +545,22 @@ fun PosScreen(
                 }
 
                 errorMsg?.let {
-                    Text(it, color = JBeautyColors.Rose, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                    Text(it, color = JBeautyColors.Rose, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                 }
 
-                // Total & Checkout Button
+                // Compact Total + Checkout CTA
                 Surface(
                     color = JBeautyColors.PeonySoft,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("الإجمالي", fontWeight = FontWeight.Bold, color = JBeautyColors.Plum, fontSize = 15.sp)
-                        Text(formatMoney(total), fontWeight = FontWeight.ExtraBold, color = JBeautyColors.Plum, fontSize = 20.sp)
+                        Text("الإجمالي", fontWeight = FontWeight.Bold, color = JBeautyColors.Plum, fontSize = 13.sp)
+                        Text(formatMoney(total), fontWeight = FontWeight.ExtraBold, color = JBeautyColors.Plum, fontSize = 16.sp)
                     }
                 }
 
@@ -598,16 +569,17 @@ fun PosScreen(
                     enabled = cart.isNotEmpty() && !submitting,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp),
-                    shape = RoundedCornerShape(14.dp),
+                        .height(42.dp),
+                    shape = RoundedCornerShape(11.dp),
+                    contentPadding = PaddingValues(0.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = JBeautyColors.Plum),
                 ) {
                     if (submitting) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
                     } else {
-                        Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("إصدار الفاتورة", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                        Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("إصدار الفاتورة", fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold)
                     }
                 }
             }
@@ -615,42 +587,43 @@ fun PosScreen(
     }
 
     if (isTablet) {
+        val checkoutWidth = if (isCompactTablet) 292.dp else 336.dp
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            catalogPane(Modifier.weight(1.4f).fillMaxHeight())
-            checkoutPane(Modifier.weight(1f).widthIn(min = 340.dp, max = 430.dp).fillMaxHeight())
+            catalogPane(Modifier.weight(1f).fillMaxHeight())
+            checkoutPane(Modifier.width(checkoutWidth).fillMaxHeight())
         }
     } else {
         Box(modifier = Modifier.fillMaxSize()) {
             if (showMobileCart) {
-                Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+                Column(modifier = Modifier.fillMaxSize().padding(10.dp)) {
                     TextButton(onClick = { showMobileCart = false }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(5.dp))
                         Text("رجوع للجلسات", fontWeight = FontWeight.Bold)
                     }
                     checkoutPane(Modifier.weight(1f).fillMaxWidth())
                 }
             } else {
-                catalogPane(Modifier.fillMaxSize().padding(12.dp))
+                catalogPane(Modifier.fillMaxSize().padding(10.dp))
                 if (cart.isNotEmpty()) {
                     Button(
                         onClick = { showMobileCart = true },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .padding(14.dp)
-                            .height(56.dp),
-                        shape = RoundedCornerShape(16.dp),
+                            .padding(12.dp)
+                            .height(48.dp),
+                        shape = RoundedCornerShape(13.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = JBeautyColors.Plum),
                     ) {
                         Text(
                             "عرض الفاتورة (${cart.sumOf { it.qty }}) • ${formatMoney(total)}",
-                            fontSize = 15.5.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.ExtraBold,
                         )
                     }
@@ -659,7 +632,6 @@ fun PosScreen(
         }
     }
 
-    // Client Picker Modal
     if (showClientPicker) {
         var q by remember { mutableStateOf("") }
         val filtered = remember(bootstrap.clients, q) {
@@ -669,17 +641,17 @@ fun PosScreen(
         }
         AlertDialog(
             onDismissRequest = { showClientPicker = false },
-            title = { Text("اختيار عميلة مسجلة", fontWeight = FontWeight.Bold) },
+            title = { Text("اختيار عميلة مسجلة", fontWeight = FontWeight.Bold, fontSize = 15.sp) },
             text = {
-                Column(modifier = Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
+                Column(modifier = Modifier.heightIn(max = 340.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CompactTextField(
                         value = q,
                         onValueChange = { q = it },
-                        placeholder = { Text("ابحث بالاسم أو رقم الموبايل...") },
-                        singleLine = true,
+                        placeholder = "ابحث بالاسم أو الموبايل...",
+                        leadingIcon = Icons.Default.Search,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         items(filtered, key = { it.id }) { client ->
                             Surface(
                                 onClick = {
@@ -688,16 +660,16 @@ fun PosScreen(
                                     quickClientPhone = ""
                                     showClientPicker = false
                                 },
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(9.dp),
                                 color = JBeautyColors.SurfaceSoft,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(12.dp),
+                                    modifier = Modifier.padding(10.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
-                                    Text(client.name, fontWeight = FontWeight.Bold)
-                                    Text(client.phone, color = JBeautyColors.TextSecondary)
+                                    Text(client.name, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Text(client.phone, color = JBeautyColors.TextSecondary, fontSize = 12.sp)
                                 }
                             }
                         }
@@ -710,30 +682,16 @@ fun PosScreen(
         )
     }
 
-    // Quick Custom Item Modal
     if (showCustomItemDialog) {
         var itemName by remember { mutableStateOf("") }
         var itemPrice by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showCustomItemDialog = false },
-            title = { Text("إضافة بند حر للفاتورة", fontWeight = FontWeight.Bold) },
+            title = { Text("إضافة بند حر للفاتورة", fontWeight = FontWeight.Bold, fontSize = 15.sp) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = itemName,
-                        onValueChange = { itemName = it },
-                        label = { Text("اسم الجلسة أو المنتج") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = itemPrice,
-                        onValueChange = { itemPrice = it },
-                        label = { Text("السعر (ج.م)") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CompactTextField(value = itemName, onValueChange = { itemName = it }, placeholder = "اسم الجلسة أو المنتج", modifier = Modifier.fillMaxWidth())
+                    CompactTextField(value = itemPrice, onValueChange = { itemPrice = it }, placeholder = "السعر (ج.م)", keyboardType = KeyboardType.Number, modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
@@ -768,13 +726,13 @@ fun PosScreen(
 private fun SmallQtyButton(icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(6.dp),
         color = Color.White,
         border = BorderStroke(1.dp, JBeautyColors.Border),
-        modifier = Modifier.size(30.dp),
+        modifier = Modifier.size(25.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = JBeautyColors.Plum)
+            Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp), tint = JBeautyColors.Plum)
         }
     }
 }

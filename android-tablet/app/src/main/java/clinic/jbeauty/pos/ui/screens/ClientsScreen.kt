@@ -6,7 +6,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -21,6 +20,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import clinic.jbeauty.pos.data.*
+import clinic.jbeauty.pos.ui.components.CompactActionButton
+import clinic.jbeauty.pos.ui.components.CompactTextField
 import clinic.jbeauty.pos.ui.components.StatusBadge
 import clinic.jbeauty.pos.ui.theme.JBeautyColors
 import kotlinx.coroutines.launch
@@ -71,57 +72,50 @@ fun ClientsScreen(
     LaunchedEffect(refreshKey) { loadClients() }
 
     val listPane: @Composable (Modifier) -> Unit = { mod ->
-        Column(modifier = mod, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(modifier = mod, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("العملاء (${clients.size})", style = MaterialTheme.typography.headlineMedium, color = JBeautyColors.Plum)
-                Button(
+                CompactActionButton(
+                    label = "عميلة جديدة",
+                    icon = Icons.Default.PersonAdd,
                     onClick = { showAddClient = true },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = JBeautyColors.Plum),
-                ) {
-                    Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("عميلة جديدة", fontWeight = FontWeight.Bold)
-                }
+                )
             }
 
-            OutlinedTextField(
+            CompactTextField(
                 value = query,
                 onValueChange = { query = it; loadClients() },
-                placeholder = { Text("ابحث بالاسم أو رقم الموبايل...") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.White, unfocusedContainerColor = Color.White),
+                placeholder = "ابحث بالاسم أو رقم الموبايل...",
+                leadingIcon = Icons.Default.Search,
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
                 items(clients, key = { it.id }) { client ->
                     val selected = client.id == selectedClientId
                     Surface(
                         onClick = { loadDetails(client.id) },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(11.dp),
                         color = if (selected) JBeautyColors.PeonySoft else Color.White,
                         border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) JBeautyColors.Plum else JBeautyColors.Border),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(client.name, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = JBeautyColors.TextPrimary)
+                                Text(client.name, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = JBeautyColors.TextPrimary)
                                 if (client.phone.isNotBlank()) {
-                                    Text(client.phone, fontSize = 13.sp, color = JBeautyColors.TextSecondary)
+                                    Text(client.phone, fontSize = 11.5.sp, color = JBeautyColors.TextSecondary)
                                 }
                             }
-                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (client.balanceDue > 0.01) {
                                     StatusBadge("متبقي ${formatMoney(client.balanceDue)}", JBeautyColors.RoseSoft, JBeautyColors.Rose)
                                 }
@@ -139,17 +133,17 @@ fun ClientsScreen(
     val detailPane: @Composable (Modifier) -> Unit = { mod ->
         Surface(
             modifier = mod,
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(14.dp),
             color = Color.White,
             border = BorderStroke(1.dp, JBeautyColors.Border),
         ) {
             if (loadingDetails) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = JBeautyColors.Plum)
+                    CircularProgressIndicator(color = JBeautyColors.Plum, modifier = Modifier.size(26.dp))
                 }
             } else if (details == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("اختار أي عميلة لعرض ملفها وفواتيرها وباقاتها", color = JBeautyColors.TextMuted)
+                    Text("اختار أي عميلة لعرض ملفها وفواتيرها وباقاتها", color = JBeautyColors.TextMuted, fontSize = 13.sp)
                 }
             } else {
                 val d = details!!
@@ -157,8 +151,8 @@ fun ClientsScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (!isTablet) {
                         TextButton(onClick = { selectedClientId = null; details = null }) {
@@ -174,48 +168,44 @@ fun ClientsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(d.client.name, style = MaterialTheme.typography.titleLarge, color = JBeautyColors.Plum)
-                            Text(d.client.phone.ifBlank { "بدون رقم هاتف" }, color = JBeautyColors.TextSecondary)
+                            Text(d.client.phone.ifBlank { "بدون رقم هاتف" }, color = JBeautyColors.TextSecondary, fontSize = 12.sp)
                         }
                         Row {
-                            IconButton(onClick = { editingClient = d.client }) {
-                                Icon(Icons.Default.Edit, contentDescription = "تعديل", tint = JBeautyColors.Plum)
+                            IconButton(onClick = { editingClient = d.client }, modifier = Modifier.size(34.dp)) {
+                                Icon(Icons.Default.Edit, contentDescription = "تعديل", tint = JBeautyColors.Plum, modifier = Modifier.size(18.dp))
                             }
-                            IconButton(onClick = { deletingClient = d.client }) {
-                                Icon(Icons.Default.DeleteOutline, contentDescription = "حذف", tint = JBeautyColors.Rose)
+                            IconButton(onClick = { deletingClient = d.client }, modifier = Modifier.size(34.dp)) {
+                                Icon(Icons.Default.DeleteOutline, contentDescription = "حذف", tint = JBeautyColors.Rose, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
 
                     if (d.client.skinType.isNotBlank() || d.client.allergies.isNotBlank() || d.client.notes.isNotBlank()) {
-                        Surface(color = JBeautyColors.SurfaceSoft, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                if (d.client.skinType.isNotBlank()) Text("نوع البشرة: ${d.client.skinType}", fontSize = 13.sp)
-                                if (d.client.allergies.isNotBlank()) Text("حساسية: ${d.client.allergies}", fontSize = 13.sp, color = JBeautyColors.Rose)
-                                if (d.client.notes.isNotBlank()) Text("ملاحظات: ${d.client.notes}", fontSize = 13.sp)
+                        Surface(color = JBeautyColors.SurfaceSoft, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                if (d.client.skinType.isNotBlank()) Text("نوع البشرة: ${d.client.skinType}", fontSize = 12.sp)
+                                if (d.client.allergies.isNotBlank()) Text("حساسية: ${d.client.allergies}", fontSize = 12.sp, color = JBeautyColors.Rose)
+                                if (d.client.notes.isNotBlank()) Text("ملاحظات: ${d.client.notes}", fontSize = 12.sp)
                             }
                         }
                     }
 
-                    // Active packages
                     if (d.packages.isNotEmpty()) {
-                        Text("الباقات والجلسات", fontWeight = FontWeight.ExtraBold, color = JBeautyColors.Plum)
+                        Text("الباقات والجلسات", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = JBeautyColors.Plum)
                         d.packages.forEach { pkg ->
-                            Surface(
-                                color = JBeautyColors.PeonySoft,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
+                            Surface(color = JBeautyColors.PeonySoft, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                                 Row(
-                                    modifier = Modifier.padding(12.dp),
+                                    modifier = Modifier.padding(10.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(pkg.packageNameAr, fontWeight = FontWeight.Bold)
-                                        Text("تم استخدام ${pkg.usedSessions} من ${pkg.totalSessions} جلسات", fontSize = 13.sp, color = JBeautyColors.TextSecondary)
+                                        Text(pkg.packageNameAr, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                        Text("${pkg.usedSessions} / ${pkg.totalSessions} جلسات", fontSize = 11.5.sp, color = JBeautyColors.TextSecondary)
                                     }
                                     if (pkg.usedSessions < pkg.totalSessions) {
-                                        Button(
+                                        CompactActionButton(
+                                            label = "خصم جلسة",
                                             onClick = {
                                                 scope.launch {
                                                     try {
@@ -226,50 +216,48 @@ fun ClientsScreen(
                                                     }
                                                 }
                                             },
-                                            colors = ButtonDefaults.buttonColors(containerColor = JBeautyColors.Plum),
-                                            shape = RoundedCornerShape(10.dp),
-                                        ) { Text("خصم جلسة") }
+                                        )
                                     }
                                 }
                             }
                         }
                     }
 
-                    // Clinical notes
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("الملف الطبي والجلسات (${d.clinicalRecords.size})", fontWeight = FontWeight.ExtraBold, color = JBeautyColors.Plum)
-                        TextButton(onClick = { showAddClinical = true }) { Text("+ إضافة ملاحظة طبية") }
+                        Text("الملف الطبي (${d.clinicalRecords.size})", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = JBeautyColors.Plum)
+                        TextButton(onClick = { showAddClinical = true }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                            Text("+ ملاحظة طبية", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                     d.clinicalRecords.forEach { rec ->
-                        Surface(color = JBeautyColors.SurfaceSoft, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("${rec.procedureName} ${if (rec.treatedArea.isNotBlank()) "• ${rec.treatedArea}" else ""}", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                if (rec.notes.isNotBlank()) Text(rec.notes, fontSize = 13.sp, color = JBeautyColors.TextSecondary)
-                                if (rec.followupDate.isNotBlank()) Text("موعد المتابعة: ${rec.followupDate}", fontSize = 12.sp, color = JBeautyColors.Plum)
+                        Surface(color = JBeautyColors.SurfaceSoft, shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("${rec.procedureName} ${if (rec.treatedArea.isNotBlank()) "• ${rec.treatedArea}" else ""}", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                                if (rec.notes.isNotBlank()) Text(rec.notes, fontSize = 12.sp, color = JBeautyColors.TextSecondary)
+                                if (rec.followupDate.isNotBlank()) Text("متابعة: ${rec.followupDate}", fontSize = 11.sp, color = JBeautyColors.Plum)
                             }
                         }
                     }
 
-                    // Invoices
-                    Text("الفواتير (${d.invoices.size})", fontWeight = FontWeight.ExtraBold, color = JBeautyColors.Plum)
+                    Text("الفواتير (${d.invoices.size})", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = JBeautyColors.Plum)
                     d.invoices.forEach { inv ->
                         Surface(
                             onClick = { onOpenInvoice(inv) },
                             color = Color.White,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(1.dp, JBeautyColors.Border),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Row(
-                                modifier = Modifier.padding(12.dp),
+                                modifier = Modifier.padding(10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column {
-                                    Text(inv.invoiceNo, fontWeight = FontWeight.Bold)
-                                    Text(formatDateTimeShort(inv.createdAt), fontSize = 12.sp, color = JBeautyColors.TextSecondary)
+                                    Text(inv.invoiceNo, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Text(formatDateTimeShort(inv.createdAt), fontSize = 11.sp, color = JBeautyColors.TextSecondary)
                                 }
-                                Text(formatMoney(inv.total), fontWeight = FontWeight.ExtraBold, color = JBeautyColors.Plum)
+                                Text(formatMoney(inv.total), fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp, color = JBeautyColors.Plum)
                             }
                         }
                     }
@@ -279,17 +267,16 @@ fun ClientsScreen(
     }
 
     if (isTablet) {
-        Row(modifier = Modifier.fillMaxSize().padding(18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(modifier = Modifier.fillMaxSize().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             listPane(Modifier.weight(1f).fillMaxHeight())
-            detailPane(Modifier.weight(1.25f).fillMaxHeight())
+            detailPane(Modifier.weight(1.2f).fillMaxHeight())
         }
     } else {
-        Box(modifier = Modifier.fillMaxSize().padding(14.dp)) {
+        Box(modifier = Modifier.fillMaxSize().padding(10.dp)) {
             if (selectedClientId != null) detailPane(Modifier.fillMaxSize()) else listPane(Modifier.fillMaxSize())
         }
     }
 
-    // Add / Edit Client Dialog
     if (showAddClient || editingClient != null) {
         val editing = editingClient
         var name by remember(editing) { mutableStateOf(editing?.name ?: "") }
@@ -300,14 +287,14 @@ fun ClientsScreen(
 
         AlertDialog(
             onDismissRequest = { showAddClient = false; editingClient = null },
-            title = { Text(if (editing == null) "إضافة عميلة جديدة" else "تعديل بيانات العميلة", fontWeight = FontWeight.Bold) },
+            title = { Text(if (editing == null) "إضافة عميلة جديدة" else "تعديل بيانات العميلة", fontWeight = FontWeight.Bold, fontSize = 15.sp) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("الاسم") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("رقم الموبايل") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = skinType, onValueChange = { skinType = it }, label = { Text("نوع البشرة (اختياري)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = allergies, onValueChange = { allergies = it }, label = { Text("حساسية أو تنبيهات (اختياري)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("ملاحظات") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CompactTextField(value = name, onValueChange = { name = it }, placeholder = "الاسم", modifier = Modifier.fillMaxWidth())
+                    CompactTextField(value = phone, onValueChange = { phone = it }, placeholder = "رقم الموبايل", keyboardType = KeyboardType.Phone, modifier = Modifier.fillMaxWidth())
+                    CompactTextField(value = skinType, onValueChange = { skinType = it }, placeholder = "نوع البشرة (اختياري)", modifier = Modifier.fillMaxWidth())
+                    CompactTextField(value = allergies, onValueChange = { allergies = it }, placeholder = "حساسية (اختياري)", modifier = Modifier.fillMaxWidth())
+                    CompactTextField(value = notes, onValueChange = { notes = it }, placeholder = "ملاحظات", modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
@@ -344,13 +331,13 @@ fun ClientsScreen(
         var followup by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showAddClinical = false },
-            title = { Text("إضافة ملاحظة طبية للجلسة", fontWeight = FontWeight.Bold) },
+            title = { Text("إضافة ملاحظة طبية", fontWeight = FontWeight.Bold, fontSize = 15.sp) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(value = proc, onValueChange = { proc = it }, label = { Text("الإجراء / الجلسة") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = area, onValueChange = { area = it }, label = { Text("المنطقة المعالجة") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("ملاحظات د. جومانه") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = followup, onValueChange = { followup = it }, label = { Text("تاريخ المتابعة (مثال 2026-12-25)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CompactTextField(value = proc, onValueChange = { proc = it }, placeholder = "الإجراء / الجلسة", modifier = Modifier.fillMaxWidth())
+                    CompactTextField(value = area, onValueChange = { area = it }, placeholder = "المنطقة المعالجة", modifier = Modifier.fillMaxWidth())
+                    CompactTextField(value = notes, onValueChange = { notes = it }, placeholder = "ملاحظات د. جومانه", modifier = Modifier.fillMaxWidth())
+                    CompactTextField(value = followup, onValueChange = { followup = it }, placeholder = "تاريخ المتابعة (2026-12-25)", modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
@@ -376,8 +363,8 @@ fun ClientsScreen(
     deletingClient?.let { c ->
         AlertDialog(
             onDismissRequest = { deletingClient = null },
-            title = { Text("حذف العميلة؟") },
-            text = { Text("سيتم حذف بيانات العميلة ${c.name}.") },
+            title = { Text("حذف العميلة؟", fontSize = 15.sp) },
+            text = { Text("سيتم حذف بيانات العميلة ${c.name}.", fontSize = 13.sp) },
             confirmButton = {
                 Button(
                     colors = ButtonDefaults.buttonColors(containerColor = JBeautyColors.Rose),

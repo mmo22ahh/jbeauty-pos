@@ -60,7 +60,10 @@ class MainActivity : ComponentActivity() {
 private fun JBeautyTabletApp(api: ApiClient) {
     val scope = rememberCoroutineScope()
     val config = LocalConfiguration.current
-    val isTablet = config.screenWidthDp >= 720
+    // Samsung Galaxy Tab A (2016) is ~960dp wide in landscape (7" & 10.1") and ~600dp in portrait
+    val isTablet = config.screenWidthDp >= 640
+    val isCompactTablet = config.screenWidthDp in 640..1080
+    val sidebarWidth = if (isCompactTablet) 144.dp else 168.dp
 
     var activeTab by remember { mutableStateOf(AppTab.POS) }
     var bootstrap by remember { mutableStateOf(BootstrapData()) }
@@ -88,7 +91,6 @@ private fun JBeautyTabletApp(api: ApiClient) {
         }
     }
 
-    // Initial load + automatic background sync every 30s
     LaunchedEffect(Unit) {
         refreshAll()
         while (true) {
@@ -115,15 +117,16 @@ private fun JBeautyTabletApp(api: ApiClient) {
         ) {
             if (loadingInitial && bootstrap.catalog.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("jBeauty", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic, color = JBeautyColors.Plum)
-                        CircularProgressIndicator(color = JBeautyColors.Plum)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("jBeauty", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic, color = JBeautyColors.Plum)
+                        CircularProgressIndicator(color = JBeautyColors.Plum, modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
                     }
                 }
             } else {
                 when (activeTab) {
                     AppTab.POS -> PosScreen(
                         isTablet = isTablet,
+                        isCompactTablet = isCompactTablet,
                         bootstrap = bootstrap,
                         api = api,
                         linkedAppointment = linkedAppointment,
@@ -178,10 +181,10 @@ private fun JBeautyTabletApp(api: ApiClient) {
                 .background(JBeautyColors.Background)
                 .windowInsetsPadding(WindowInsets.systemBars),
         ) {
-            // Sleek permanent Tablet Sidebar (RTL right side)
+            // Sleek, space-efficient Tablet Sidebar tailored for Samsung Tab A (2016)
             Surface(
                 modifier = Modifier
-                    .width(208.dp)
+                    .width(sidebarWidth)
                     .fillMaxHeight(),
                 color = Color.White,
                 border = BorderStroke(1.dp, JBeautyColors.Border),
@@ -189,64 +192,64 @@ private fun JBeautyTabletApp(api: ApiClient) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(14.dp),
+                        .padding(horizontal = 9.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        // Brand header
-                        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Column(modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)) {
                             Text(
                                 text = bootstrap.settings.clinicName.ifBlank { "jBeauty" },
-                                fontSize = 26.sp,
+                                fontSize = 20.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontStyle = FontStyle.Italic,
                                 color = JBeautyColors.Plum,
                             )
                             Text(
                                 text = bootstrap.staff.firstOrNull()?.nameAr ?: "د. جومانه",
-                                fontSize = 13.sp,
+                                fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = JBeautyColors.TextSecondary,
                             )
                         }
 
-                        Spacer(Modifier.height(6.dp))
+                        HorizontalDivider(color = JBeautyColors.Border, modifier = Modifier.padding(vertical = 4.dp))
 
                         AppTab.entries.forEach { tab ->
                             val selected = activeTab == tab
                             Surface(
                                 onClick = { activeTab = tab },
-                                shape = RoundedCornerShape(13.dp),
+                                shape = RoundedCornerShape(10.dp),
                                 color = if (selected) JBeautyColors.PeonySoft else Color.Transparent,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 13.dp),
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 9.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(11.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     Icon(
                                         imageVector = tab.icon,
                                         contentDescription = null,
                                         tint = if (selected) JBeautyColors.Plum else JBeautyColors.TextSecondary,
-                                        modifier = Modifier.size(21.dp),
+                                        modifier = Modifier.size(18.dp),
                                     )
                                     Text(
                                         text = tab.label,
                                         fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                        fontSize = 15.sp,
+                                        fontSize = 13.sp,
                                         color = if (selected) JBeautyColors.Plum else JBeautyColors.TextPrimary,
                                         modifier = Modifier.weight(1f),
+                                        maxLines = 1,
                                     )
                                     if (tab == AppTab.BOOKINGS && bootstrap.pendingBookings > 0) {
                                         Box(
                                             modifier = Modifier
-                                                .size(22.dp)
+                                                .size(18.dp)
                                                 .clip(CircleShape)
                                                 .background(JBeautyColors.Plum),
                                             contentAlignment = Alignment.Center,
                                         ) {
-                                            Text("${bootstrap.pendingBookings}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            Text("${bootstrap.pendingBookings}", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                         }
                                     }
                                 }
@@ -254,33 +257,33 @@ private fun JBeautyTabletApp(api: ApiClient) {
                         }
                     }
 
-                    // Bottom Sync & Shift Indicator
+                    // Compact Sync & Shift Pill
                     Surface(
                         color = JBeautyColors.SurfaceSoft,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Box(
                                     modifier = Modifier
-                                        .size(8.dp)
+                                        .size(7.dp)
                                         .clip(CircleShape)
                                         .background(if (isOnline) JBeautyColors.Emerald else JBeautyColors.Amber)
                                 )
                                 Text(
-                                    text = if (isOnline) "متصل ومتزامن" else "وضع بدون إنترنت",
-                                    fontSize = 12.sp,
+                                    text = if (isOnline) "متصل" else "بدون نت",
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = if (isOnline) JBeautyColors.Emerald else JBeautyColors.Amber,
                                 )
                             }
                             if (pendingSyncCount > 0) {
-                                Text("قيد المزامنة: $pendingSyncCount", fontSize = 11.5.sp, color = JBeautyColors.Amber, fontWeight = FontWeight.Bold)
+                                Text("مزامنة: $pendingSyncCount", fontSize = 10.5.sp, color = JBeautyColors.Amber, fontWeight = FontWeight.Bold)
                             }
                             Text(
                                 text = if (bootstrap.activeShift != null) "الوردية مفتوحة" else "الوردية مغلقة",
-                                fontSize = 12.sp,
+                                fontSize = 10.5.sp,
                                 color = JBeautyColors.TextSecondary,
                                 fontWeight = FontWeight.SemiBold,
                             )
@@ -289,13 +292,11 @@ private fun JBeautyTabletApp(api: ApiClient) {
                 }
             }
 
-            // Main content area
             Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 contentBody()
             }
         }
     } else {
-        // Phone / Portrait Compact Shell
         Scaffold(
             containerColor = JBeautyColors.Background,
             bottomBar = {
@@ -305,8 +306,8 @@ private fun JBeautyTabletApp(api: ApiClient) {
                         NavigationBarItem(
                             selected = selected,
                             onClick = { activeTab = tab },
-                            icon = { Icon(tab.icon, contentDescription = tab.label, modifier = Modifier.size(21.dp)) },
-                            label = { Text(tab.label, fontSize = 10.5.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1) },
+                            icon = { Icon(tab.icon, contentDescription = tab.label, modifier = Modifier.size(20.dp)) },
+                            label = { Text(tab.label, fontSize = 10.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1) },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = JBeautyColors.Plum,
                                 selectedTextColor = JBeautyColors.Plum,
@@ -323,7 +324,6 @@ private fun JBeautyTabletApp(api: ApiClient) {
         }
     }
 
-    // Active Receipt Modal (after checkout or tapping any invoice)
     activeReceipt?.let { inv ->
         ReceiptDialog(
             invoice = inv,

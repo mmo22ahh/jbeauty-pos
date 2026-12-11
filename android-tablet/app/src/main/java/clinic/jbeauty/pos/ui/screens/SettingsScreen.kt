@@ -10,7 +10,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -18,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -25,6 +25,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import clinic.jbeauty.pos.data.*
+import clinic.jbeauty.pos.ui.components.CompactActionButton
+import clinic.jbeauty.pos.ui.components.CompactPill
+import clinic.jbeauty.pos.ui.components.CompactTextField
 import clinic.jbeauty.pos.ui.theme.JBeautyColors
 import kotlinx.coroutines.launch
 
@@ -37,12 +40,11 @@ fun SettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var subTab by remember { mutableStateOf("schedule") } // schedule | catalog | clinic
+    var subTab by remember { mutableStateOf("schedule") }
     var form by remember(bootstrap.settings) { mutableStateOf(bootstrap.settings) }
     var saving by remember { mutableStateOf(false) }
     var savedMsg by remember { mutableStateOf<String?>(null) }
 
-    // Catalog dialog state
     var showAddService by remember { mutableStateOf(false) }
     var editingService by remember { mutableStateOf<CatalogItem?>(null) }
 
@@ -76,40 +78,39 @@ fun SettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text("الإدارة والإعدادات", style = MaterialTheme.typography.headlineMedium, color = JBeautyColors.Plum)
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("الإدارة", style = MaterialTheme.typography.headlineMedium, color = JBeautyColors.Plum)
             listOf(
-                "schedule" to "مواعيد العمل وصفحة الحجز",
+                "schedule" to "مواعيد العمل والحجز",
                 "catalog" to "الخدمات والأسعار",
                 "clinic" to "بيانات العيادة",
             ).forEach { (k, lbl) ->
-                FilterChip(
-                    selected = subTab == k,
-                    onClick = { subTab = k; savedMsg = null },
-                    label = { Text(lbl, fontWeight = FontWeight.Bold) },
-                )
+                CompactPill(label = lbl, selected = subTab == k, onClick = { subTab = k; savedMsg = null })
             }
         }
 
         if (subTab == "schedule") {
             // Card 1: Work Hours & Off Days
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = Color.White,
                 border = BorderStroke(1.dp, JBeautyColors.Border),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Default.Schedule, contentDescription = null, tint = JBeautyColors.Plum)
-                        Text("مواعيد العمل وأيام الإجازة", style = MaterialTheme.typography.titleMedium, color = JBeautyColors.Plum)
+                Column(modifier = Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Default.Schedule, contentDescription = null, tint = JBeautyColors.Plum, modifier = Modifier.size(17.dp))
+                        Text("مواعيد العمل وأيام الإجازة", fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp, color = JBeautyColors.Plum)
                     }
 
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         HourDropdown(
                             label = "بفتح من الساعة",
                             selectedHour = form.openHour,
@@ -124,8 +125,8 @@ fun SettingsScreen(
                         )
                     }
 
-                    Text("أيام الأسبوع (اضغط على أي يوم عشان تخليه إجازة أو يوم عمل):", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = JBeautyColors.TextSecondary)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("أيام الأسبوع (اضغط على أي يوم عشان تخليه إجازة أو عمل):", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = JBeautyColors.TextSecondary)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(
                             6 to "السبت",
                             0 to "الأحد",
@@ -139,17 +140,17 @@ fun SettingsScreen(
                             Surface(
                                 onClick = { toggleClosedDay(dayIdx) },
                                 modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(13.dp),
+                                shape = RoundedCornerShape(10.dp),
                                 color = if (isOff) JBeautyColors.RoseSoft else JBeautyColors.EmeraldSoft,
-                                border = BorderStroke(1.5.dp, if (isOff) JBeautyColors.RoseBorder else JBeautyColors.EmeraldBorder),
+                                border = BorderStroke(1.dp, if (isOff) JBeautyColors.RoseBorder else JBeautyColors.EmeraldBorder),
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp),
+                                    modifier = Modifier.padding(vertical = 8.dp, horizontal = 2.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
-                                    Text(label, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = if (isOff) JBeautyColors.Rose else JBeautyColors.Emerald)
-                                    Text(if (isOff) "إجازة" else "عمل", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = if (isOff) JBeautyColors.Rose else JBeautyColors.Emerald)
+                                    Text(label, fontWeight = FontWeight.ExtraBold, fontSize = 11.5.sp, color = if (isOff) JBeautyColors.Rose else JBeautyColors.Emerald, maxLines = 1)
+                                    Text(if (isOff) "إجازة" else "عمل", fontWeight = FontWeight.Bold, fontSize = 10.5.sp, color = if (isOff) JBeautyColors.Rose else JBeautyColors.Emerald)
                                 }
                             }
                         }
@@ -159,117 +160,103 @@ fun SettingsScreen(
 
             // Card 2: Online Booking Page Settings
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = Color.White,
                 border = BorderStroke(1.dp, JBeautyColors.Border),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(modifier = Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("إعدادات صفحة الحجز الأونلاين", style = MaterialTheme.typography.titleMedium, color = JBeautyColors.Plum)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
+                        Text("إعدادات صفحة الحجز الأونلاين", fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp, color = JBeautyColors.Plum)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            CompactActionButton(
+                                label = "نسخ الرابط",
+                                icon = Icons.Default.ContentCopy,
+                                outlined = true,
                                 onClick = {
                                     val url = "${api.getBaseUrl()}/book"
                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                     cm.setPrimaryClip(ClipData.newPlainText("booking_link", url))
                                     Toast.makeText(context, "تم نسخ الرابط", Toast.LENGTH_SHORT).show()
                                 },
-                                shape = RoundedCornerShape(10.dp),
-                            ) { Text("نسخ الرابط", fontWeight = FontWeight.Bold) }
-                            OutlinedButton(
+                            )
+                            CompactActionButton(
+                                label = "معاينة",
+                                icon = Icons.Default.OpenInNew,
+                                outlined = true,
                                 onClick = {
                                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${api.getBaseUrl()}/book")))
                                 },
-                                shape = RoundedCornerShape(10.dp),
-                            ) { Text("معاينة", fontWeight = FontWeight.Bold) }
+                            )
                         }
                     }
 
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Surface(
-                            color = JBeautyColors.SurfaceSoft,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f),
-                        ) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(color = JBeautyColors.SurfaceSoft, shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f)) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text("استقبال الحجوزات أونلاين", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                Switch(checked = form.bookingEnabled, onCheckedChange = { form = form.copy(bookingEnabled = it) })
+                                Text("استقبال الحجوزات أونلاين", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Switch(
+                                    checked = form.bookingEnabled,
+                                    onCheckedChange = { form = form.copy(bookingEnabled = it) },
+                                    modifier = Modifier.scale(0.82f),
+                                )
                             }
                         }
-                        Surface(
-                            color = JBeautyColors.SurfaceSoft,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f),
-                        ) {
+                        Surface(color = JBeautyColors.SurfaceSoft, shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f)) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text("إظهار الأسعار للعميلات", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                Switch(checked = form.bookingShowPrices, onCheckedChange = { form = form.copy(bookingShowPrices = it) })
+                                Text("إظهار الأسعار للعميلات", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Switch(
+                                    checked = form.bookingShowPrices,
+                                    onCheckedChange = { form = form.copy(bookingShowPrices = it) },
+                                    modifier = Modifier.scale(0.82f),
+                                )
                             }
                         }
                     }
 
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        OutlinedTextField(
-                            value = form.phone,
-                            onValueChange = { form = form.copy(phone = it) },
-                            label = { Text("رقم واتساب العيادة") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                            modifier = Modifier.weight(1f),
-                        )
-                        OutlinedTextField(
-                            value = form.addressAr,
-                            onValueChange = { form = form.copy(addressAr = it) },
-                            label = { Text("العنوان الظاهر في الحجز") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                        )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("رقم واتساب العيادة", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = JBeautyColors.TextSecondary)
+                            CompactTextField(value = form.phone, onValueChange = { form = form.copy(phone = it) }, placeholder = "010...", keyboardType = KeyboardType.Phone, modifier = Modifier.fillMaxWidth())
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("العنوان الظاهر في الحجز", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = JBeautyColors.TextSecondary)
+                            CompactTextField(value = form.addressAr, onValueChange = { form = form.copy(addressAr = it) }, placeholder = "العنوان...", modifier = Modifier.fillMaxWidth())
+                        }
                     }
 
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        OutlinedTextField(
-                            value = form.bookingNoticeAr,
-                            onValueChange = { form = form.copy(bookingNoticeAr = it) },
-                            label = { Text("تنبيه أعلى الصفحة (اختياري)") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                        OutlinedTextField(
-                            value = form.bookingConfirmMsgAr,
-                            onValueChange = { form = form.copy(bookingConfirmMsgAr = it) },
-                            label = { Text("رسالة بعد تأكيد الحجز (اختياري)") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                        )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("تنبيه أعلى الصفحة (اختياري)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = JBeautyColors.TextSecondary)
+                            CompactTextField(value = form.bookingNoticeAr, onValueChange = { form = form.copy(bookingNoticeAr = it) }, placeholder = "مثلاً: الحضور قبل الموعد بـ 10 دقائق", modifier = Modifier.fillMaxWidth())
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("رسالة بعد تأكيد الحجز (اختياري)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = JBeautyColors.TextSecondary)
+                            CompactTextField(value = form.bookingConfirmMsgAr, onValueChange = { form = form.copy(bookingConfirmMsgAr = it) }, placeholder = "مثلاً: سنتواصل معك قبل الموعد بيوم", modifier = Modifier.fillMaxWidth())
+                        }
                     }
 
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(
-                            onClick = { saveSettings() },
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CompactActionButton(
+                            label = if (saving) "جاري الحفظ..." else "حفظ المواعيد والتعديلات",
+                            icon = Icons.Default.Save,
                             enabled = !saving,
-                            colors = ButtonDefaults.buttonColors(containerColor = JBeautyColors.Plum),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.height(50.dp),
-                        ) {
-                            Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(if (saving) "جاري الحفظ..." else "حفظ المواعيد والتعديلات", fontWeight = FontWeight.Bold)
-                        }
+                            onClick = { saveSettings() },
+                        )
                         savedMsg?.let {
-                            Text(it, color = JBeautyColors.Emerald, fontWeight = FontWeight.Bold)
+                            Text(it, color = JBeautyColors.Emerald, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
                         }
                     }
                 }
@@ -278,54 +265,43 @@ fun SettingsScreen(
 
         if (subTab == "catalog") {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("الخدمات والباقات (${bootstrap.catalog.size})", style = MaterialTheme.typography.titleMedium, color = JBeautyColors.Plum)
-                Button(
-                    onClick = { showAddService = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = JBeautyColors.Plum),
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("إضافة خدمة أو باقة", fontWeight = FontWeight.Bold)
-                }
+                Text("الخدمات والباقات (${bootstrap.catalog.size})", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = JBeautyColors.Plum)
+                CompactActionButton(label = "إضافة خدمة", icon = Icons.Default.Add, onClick = { showAddService = true })
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 bootstrap.catalog.forEach { item ->
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(11.dp),
                         color = Color.White,
                         border = BorderStroke(1.dp, JBeautyColors.Border),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(item.nameAr, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                Text(item.nameAr, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
                                 Text(
                                     "${item.categoryAr} • ${if (item.sessionsCount > 1) "${item.sessionsCount} جلسات" else "${item.durationMin} دقيقة"}",
-                                    fontSize = 13.sp,
+                                    fontSize = 11.5.sp,
                                     color = JBeautyColors.TextSecondary,
                                 )
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(formatMoney(item.price), fontWeight = FontWeight.ExtraBold, color = JBeautyColors.Plum, fontSize = 15.sp)
-                                IconButton(onClick = { editingService = item }) {
-                                    Icon(Icons.Default.Edit, contentDescription = "تعديل", tint = JBeautyColors.Plum)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(formatMoney(item.price), fontWeight = FontWeight.ExtraBold, color = JBeautyColors.Plum, fontSize = 13.5.sp)
+                                IconButton(onClick = { editingService = item }, modifier = Modifier.size(32.dp)) {
+                                    Icon(Icons.Default.Edit, contentDescription = "تعديل", tint = JBeautyColors.Plum, modifier = Modifier.size(17.dp))
                                 }
-                                IconButton(onClick = {
-                                    scope.launch {
-                                        try {
-                                            api.deleteCatalogItem(item.id)
-                                            onRefreshBootstrap()
-                                        } catch (_: Exception) {
-                                        }
-                                    }
-                                }) {
-                                    Icon(Icons.Default.DeleteOutline, contentDescription = "حذف", tint = JBeautyColors.Rose)
+                                IconButton(
+                                    onClick = {
+                                        scope.launch { try { api.deleteCatalogItem(item.id); onRefreshBootstrap() } catch (_: Exception) {} }
+                                    },
+                                    modifier = Modifier.size(32.dp),
+                                ) {
+                                    Icon(Icons.Default.DeleteOutline, contentDescription = "حذف", tint = JBeautyColors.Rose, modifier = Modifier.size(17.dp))
                                 }
                             }
                         }
@@ -336,24 +312,30 @@ fun SettingsScreen(
 
         if (subTab == "clinic") {
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = Color.White,
                 border = BorderStroke(1.dp, JBeautyColors.Border),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("بيانات العيادة والفاتورة", style = MaterialTheme.typography.titleMedium, color = JBeautyColors.Plum)
-                    OutlinedTextField(value = form.clinicName, onValueChange = { form = form.copy(clinicName = it) }, label = { Text("اسم العيادة") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = form.taglineAr, onValueChange = { form = form.copy(taglineAr = it) }, label = { Text("الوصف") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = form.receiptFooterAr, onValueChange = { form = form.copy(receiptFooterAr = it) }, label = { Text("رسالة أسفل الفاتورة") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(
-                            onClick = { saveSettings() },
-                            enabled = !saving,
-                            colors = ButtonDefaults.buttonColors(containerColor = JBeautyColors.Plum),
-                            shape = RoundedCornerShape(12.dp),
-                        ) { Text("حفظ البيانات", fontWeight = FontWeight.Bold) }
-                        savedMsg?.let { Text(it, color = JBeautyColors.Emerald, fontWeight = FontWeight.Bold) }
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("بيانات العيادة والفاتورة", fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp, color = JBeautyColors.Plum)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("اسم العيادة", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = JBeautyColors.TextSecondary)
+                            CompactTextField(value = form.clinicName, onValueChange = { form = form.copy(clinicName = it) }, placeholder = "jBeauty", modifier = Modifier.fillMaxWidth())
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("الوصف", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = JBeautyColors.TextSecondary)
+                            CompactTextField(value = form.taglineAr, onValueChange = { form = form.copy(taglineAr = it) }, placeholder = "عيادة تجميل لا جراحي", modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("رسالة أسفل الفاتورة", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = JBeautyColors.TextSecondary)
+                        CompactTextField(value = form.receiptFooterAr, onValueChange = { form = form.copy(receiptFooterAr = it) }, placeholder = "شكراً لزيارتك...", modifier = Modifier.fillMaxWidth())
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CompactActionButton(label = "حفظ البيانات", icon = Icons.Default.Save, enabled = !saving, onClick = { saveSettings() })
+                        savedMsg?.let { Text(it, color = JBeautyColors.Emerald, fontWeight = FontWeight.Bold, fontSize = 12.5.sp) }
                     }
                 }
             }
@@ -371,22 +353,22 @@ fun SettingsScreen(
 
         AlertDialog(
             onDismissRequest = { showAddService = false; editingService = null },
-            title = { Text(if (editing == null) "إضافة خدمة أو باقة" else "تعديل الخدمة", fontWeight = FontWeight.Bold) },
+            title = { Text(if (editing == null) "إضافة خدمة أو باقة" else "تعديل الخدمة", fontWeight = FontWeight.Bold, fontSize = 15.sp) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = type == "service", onClick = { type = "service"; sessions = "1" }, label = { Text("جلسة") })
-                        FilterChip(selected = type == "package", onClick = { type = "package"; if (sessions == "1") sessions = "4" }, label = { Text("باقة") })
-                        FilterChip(selected = type == "product", onClick = { type = "product"; sessions = "1" }, label = { Text("منتج") })
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CompactPill("جلسة", type == "service", { type = "service"; sessions = "1" })
+                        CompactPill("باقة", type == "package", { type = "package"; if (sessions == "1") sessions = "4" })
+                        CompactPill("منتج", type == "product", { type = "product"; sessions = "1" })
                     }
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("اسم الخدمة") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("القسم") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = price, onValueChange = { price = it }, label = { Text("السعر (ج.م)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                        OutlinedTextField(value = duration, onValueChange = { duration = it }, label = { Text("المدة (دقيقة)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                    CompactTextField(value = name, onValueChange = { name = it }, placeholder = "اسم الخدمة", modifier = Modifier.fillMaxWidth())
+                    CompactTextField(value = category, onValueChange = { category = it }, placeholder = "القسم", modifier = Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CompactTextField(value = price, onValueChange = { price = it }, placeholder = "السعر ج.م", keyboardType = KeyboardType.Number, modifier = Modifier.weight(1f))
+                        CompactTextField(value = duration, onValueChange = { duration = it }, placeholder = "المدة (دقيقة)", keyboardType = KeyboardType.Number, modifier = Modifier.weight(1f))
                     }
                     if (type == "package") {
-                        OutlinedTextField(value = sessions, onValueChange = { sessions = it }, label = { Text("عدد الجلسات") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                        CompactTextField(value = sessions, onValueChange = { sessions = it }, placeholder = "عدد الجلسات", keyboardType = KeyboardType.Number, modifier = Modifier.fillMaxWidth())
                     }
                 }
             },
@@ -420,23 +402,29 @@ fun SettingsScreen(
 @Composable
 private fun HourDropdown(label: String, selectedHour: Int, onSelect: (Int) -> Unit, modifier: Modifier) {
     var expanded by remember { mutableStateOf(false) }
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = JBeautyColors.TextSecondary)
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = JBeautyColors.TextSecondary)
         Box {
-            OutlinedButton(
+            Surface(
                 onClick = { expanded = true },
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth().height(50.dp),
+                shape = RoundedCornerShape(10.dp),
+                color = Color.White,
+                border = BorderStroke(1.dp, JBeautyColors.BorderStrong),
+                modifier = Modifier.fillMaxWidth().height(38.dp),
             ) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(formatHour12Ar(selectedHour), fontWeight = FontWeight.Bold, color = JBeautyColors.TextPrimary)
-                    Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = JBeautyColors.Plum)
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(formatHour12Ar(selectedHour), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = JBeautyColors.TextPrimary)
+                    Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = JBeautyColors.Plum, modifier = Modifier.size(18.dp))
                 }
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 (7..23).forEach { h ->
                     DropdownMenuItem(
-                        text = { Text(formatHour12Ar(h), fontWeight = if (h == selectedHour) FontWeight.ExtraBold else FontWeight.Normal) },
+                        text = { Text(formatHour12Ar(h), fontSize = 13.sp, fontWeight = if (h == selectedHour) FontWeight.ExtraBold else FontWeight.Normal) },
                         onClick = { onSelect(h); expanded = false },
                     )
                 }

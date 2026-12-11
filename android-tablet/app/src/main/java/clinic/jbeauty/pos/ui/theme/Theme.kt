@@ -16,11 +16,11 @@ object JBeautyColors {
     val PeonySoft = Color(0xFFFDF3F6)
     val PeonyMuted = Color(0xFFF7E4EA)
 
-    val Background = Color(0xFFF7F4F5)
+    val Background = Color(0xFFF6F3F4)
     val Surface = Color(0xFFFFFFFF)
     val SurfaceSoft = Color(0xFFFAF7F8)
-    val Border = Color(0xFFEBE1E4)
-    val BorderStrong = Color(0xFFDDC9D0)
+    val Border = Color(0xFFEAE0E3)
+    val BorderStrong = Color(0xFFD9C6CD)
 
     val TextPrimary = Color(0xFF1E1418)
     val TextSecondary = Color(0xFF6F5B63)
@@ -61,39 +61,39 @@ private val LightColorScheme = lightColorScheme(
 
 private val JBeautyTypography = Typography(
     headlineMedium = TextStyle(
-        fontSize = 24.sp,
+        fontSize = 18.5.sp,
         fontWeight = FontWeight.ExtraBold,
-        lineHeight = 32.sp,
+        lineHeight = 24.sp,
     ),
     titleLarge = TextStyle(
-        fontSize = 20.sp,
-        fontWeight = FontWeight.Bold,
-        lineHeight = 28.sp,
-    ),
-    titleMedium = TextStyle(
         fontSize = 16.sp,
         fontWeight = FontWeight.Bold,
-        lineHeight = 23.sp,
-    ),
-    bodyLarge = TextStyle(
-        fontSize = 15.sp,
-        fontWeight = FontWeight.Normal,
         lineHeight = 22.sp,
     ),
-    bodyMedium = TextStyle(
-        fontSize = 14.sp,
-        fontWeight = FontWeight.Normal,
-        lineHeight = 20.sp,
-    ),
-    labelLarge = TextStyle(
+    titleMedium = TextStyle(
         fontSize = 14.sp,
         fontWeight = FontWeight.Bold,
-        lineHeight = 20.sp,
+        lineHeight = 19.sp,
+    ),
+    bodyLarge = TextStyle(
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Normal,
+        lineHeight = 18.sp,
+    ),
+    bodyMedium = TextStyle(
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Normal,
+        lineHeight = 17.sp,
+    ),
+    labelLarge = TextStyle(
+        fontSize = 12.5.sp,
+        fontWeight = FontWeight.Bold,
+        lineHeight = 17.sp,
     ),
     labelMedium = TextStyle(
-        fontSize = 12.sp,
+        fontSize = 11.sp,
         fontWeight = FontWeight.SemiBold,
-        lineHeight = 16.sp,
+        lineHeight = 14.sp,
     ),
 )
 
