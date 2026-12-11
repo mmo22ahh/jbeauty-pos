@@ -81,6 +81,7 @@ export async function exportFullSnapshot() {
     treasury_movements,
     clinical_records,
     inventory_logs,
+    accounting_audit_log,
   ] = await Promise.all([
     dbAll('SELECT * FROM clinic_settings'),
     dbAll('SELECT * FROM staff'),
@@ -98,6 +99,7 @@ export async function exportFullSnapshot() {
     dbAll('SELECT * FROM treasury_movements'),
     dbAll('SELECT * FROM clinical_records'),
     dbAll('SELECT * FROM inventory_logs'),
+    dbAll('SELECT * FROM accounting_audit_log'),
   ]);
 
   // Never serialize github_token into git/backup files
@@ -133,6 +135,7 @@ export async function exportFullSnapshot() {
     treasury_movements,
     clinical_records,
     inventory_logs,
+    accounting_audit_log,
   };
 }
 
@@ -178,6 +181,7 @@ export async function restoreSnapshot(b) {
   const existingSettings = await dbGet('SELECT github_token, github_repo_url, github_branch, github_backup_enabled FROM clinic_settings WHERE id = 1');
 
   const tablesInDeleteOrder = [
+    'accounting_audit_log',
     'clinical_records',
     'inventory_logs',
     'session_redemptions',

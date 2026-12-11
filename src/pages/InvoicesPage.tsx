@@ -152,7 +152,20 @@ export function InvoicesPage({ lang, role, onViewInvoice, onRefreshBootstrap }: 
                 invoices.map((inv) => (
                   <tr key={inv.id} style={{ opacity: inv.is_refunded ? 0.55 : 1 }}>
                     <td className="tabular" style={{ fontWeight: 700 }}>
-                      {inv.invoice_no}
+                      <div>{inv.invoice_no}</div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                        {inv.payment_method === 'visa'
+                          ? t.visa
+                          : inv.payment_method === 'instapay'
+                            ? t.instapay
+                            : inv.payment_method === 'wallet'
+                              ? t.wallet
+                              : inv.payment_method === 'mixed'
+                                ? lang === 'ar'
+                                  ? 'دفع مقسّم'
+                                  : 'Split'
+                                : t.cash}
+                      </div>
                       {inv.offline_pending ? (
                         <span
                           className="badge"

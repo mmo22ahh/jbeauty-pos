@@ -16,6 +16,7 @@ export function ShiftsPage({ lang, onRefreshBootstrap }: ShiftsPageProps) {
 
   // Treasury action form (Expense / Deposit / Withdrawal)
   const [actionType, setActionType] = useState<'expense' | 'out' | 'in'>('expense');
+  const [entryMethod, setEntryMethod] = useState<'cash' | 'visa' | 'instapay' | 'wallet'>('cash');
   const [desc, setDesc] = useState('');
   const [amount, setAmount] = useState('');
 
@@ -43,12 +44,13 @@ export function ShiftsPage({ lang, onRefreshBootstrap }: ShiftsPageProps) {
     e.preventDefault();
     if (!desc.trim() || !Number(amount)) return;
     if (actionType === 'expense') {
-      await api.createExpense({ description: desc, amount: Number(amount) });
+      await api.createExpense({ description: desc, amount: Number(amount), payment_method: entryMethod });
     } else {
-      await api.createTreasuryMovement({ type: actionType, reason: desc, amount: Number(amount) });
+      await api.createTreasuryMovement({ type: actionType, reason: desc, amount: Number(amount), payment_method: entryMethod });
     }
     setDesc('');
     setAmount('');
+    setEntryMethod('cash');
     await load();
   };
 
@@ -116,15 +118,15 @@ export function ShiftsPage({ lang, onRefreshBootstrap }: ShiftsPageProps) {
               </div>
             </div>
             <div className="kpi-card">
-              <div className="kpi-label">{isRtl ? 'إيداعات الخزنة' : 'Cash Deposits'}</div>
+              <div className="kpi-label">{isRtl ? 'إيداعات الدرج (كاش)' : 'Cash Deposits'}</div>
               <div className="kpi-value tabular" style={{ color: 'var(--emerald)' }}>
-                + {formatMoney(activeSummary.totalDeposits || 0, lang)}
+                + {formatMoney(activeSummary.cashDeposits ?? activeSummary.totalDeposits ?? 0, lang)}
               </div>
             </div>
             <div className="kpi-card">
-              <div className="kpi-label">{isRtl ? 'مصروفات + سحب/توريد' : 'Expenses + Withdrawals'}</div>
+              <div className="kpi-label">{isRtl ? 'مصروفات وسحب الدرج (كاش)' : 'Cash Outflows'}</div>
               <div className="kpi-value tabular" style={{ color: 'var(--rose)' }}>
-                - {formatMoney((activeSummary.totalExpenses || 0) + (activeSummary.totalWithdrawals || 0), lang)}
+                - {formatMoney((activeSummary.cashExpenses ?? activeSummary.totalExpenses ?? 0) + (activeSummary.cashWithdrawals ?? activeSummary.totalWithdrawals ?? 0), lang)}
               </div>
             </div>
             <div className="kpi-card" style={{ borderColor: '#4A182B', background: 'var(--brand-soft)' }}>
@@ -154,14 +156,20 @@ export function ShiftsPage({ lang, onRefreshBootstrap }: ShiftsPageProps) {
             </strong>
             <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap' }}>
               <span>
-                {t.visa}: <strong className="tabular">{formatMoney(activeSummary.visaIn || 0, lang)}</strong>
+                {t.visa}: <strong className="tabular">{formatMoney(activeSummary.channelBalances?.visa ?? activeSummary.visaIn ?? 0, lang)}</strong>
               </span>
               <span>
-                {t.instapay}: <strong className="tabular">{formatMoney(activeSummary.instapayIn || 0, lang)}</strong>
+                {t.instapay}: <strong className="tabular">{formatMoney(activeSummary.channelBalances?.instapay ?? activeSummary.instapayIn ?? 0, lang)}</strong>
               </span>
               <span>
-                {t.wallet}: <strong className="tabular">{formatMoney(activeSummary.walletIn || 0, lang)}</strong>
+                {t.wallet}: <strong className="tabular">{formatMoney(activeSummary.channelBalances?.wallet ?? activeSummary.walletIn ?? 0, lang)}</strong>
               </span>
+              {Number(activeSummary.nonCashExpenses || 0) > 0 && (
+                <span style={{ color: 'var(--rose)' }}>
+                  {isRtl ? 'مصروفات غير نقدية:' : 'Non-cash expenses:'}{' '}
+                  <strong className="tabular">- {formatMoney(activeSummary.nonCashExpenses, lang)}</strong>
+                </span>
+              )}
               <span style={{ color: '#4A182B' }}>
                 {isRtl ? 'إجمالي كل التحصيلات:' : 'Total Collected:'}{' '}
                 <strong className="tabular">{formatMoney(activeSummary.totalCollected || 0, lang)}</strong>
@@ -225,12 +233,23 @@ export function ShiftsPage({ lang, onRefreshBootstrap }: ShiftsPageProps) {
                   type="number"
                   min={1}
                   className="input tabular"
-                  style={{ flex: 1, minWidth: 100 }}
+                  style={{ flex: 1, minWidth: 95 }}
                   placeholder={t.expenseAmount}
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
                   required
                 />
+                <select
+                  className="select"
+                  style={{ minWidth: 115 }}
+                  value={entryMethod}
+                  onChange={(e) => setEntryMethod(e.target.value as any)}
+                >
+                  <option value="cash">{t.cash}</option>
+                  <option value="visa">{t.visa}</option>
+                  <option value="instapay">{t.instapay}</option>
+                  <option value="wallet">{t.wallet}</option>
+                </select>
                 <button type="submit" className="btn btn-primary">
                   <PlusCircle size={15} />
                   {t.save}
@@ -262,7 +281,12 @@ export function ShiftsPage({ lang, onRefreshBootstrap }: ShiftsPageProps) {
                               : 'Withdrawal'}
                           </span>
                         </td>
-                        <td style={{ fontWeight: 600 }}>{m.reason}</td>
+                        <td style={{ fontWeight: 600 }}>
+                          {m.reason}
+                          <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginInlineStart: 6 }}>
+                            ({m.payment_method === 'visa' ? t.visa : m.payment_method === 'instapay' ? t.instapay : m.payment_method === 'wallet' ? t.wallet : t.cash})
+                          </span>
+                        </td>
                         <td className="tabular" style={{ fontWeight: 700, color: m.type === 'in' ? 'var(--emerald)' : 'var(--rose)' }}>
                           {m.type === 'in' ? '+' : '-'} {formatMoney(m.amount, lang)}
                         </td>
@@ -279,7 +303,12 @@ export function ShiftsPage({ lang, onRefreshBootstrap }: ShiftsPageProps) {
                         <td>
                           <span className="badge badge-unpaid">{isRtl ? 'مصروف' : 'Expense'}</span>
                         </td>
-                        <td style={{ fontWeight: 600 }}>{ex.description}</td>
+                        <td style={{ fontWeight: 600 }}>
+                          {ex.description}
+                          <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginInlineStart: 6 }}>
+                            ({ex.payment_method === 'visa' ? t.visa : ex.payment_method === 'instapay' ? t.instapay : ex.payment_method === 'wallet' ? t.wallet : t.cash})
+                          </span>
+                        </td>
                         <td className="tabular" style={{ color: 'var(--rose)', fontWeight: 700 }}>
                           - {formatMoney(ex.amount, lang)}
                         </td>

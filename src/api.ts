@@ -135,10 +135,12 @@ export const api = {
     request<any[]>(`/invoices?q=${encodeURIComponent(q)}&status=${encodeURIComponent(status)}`),
   getInvoice: (id: number) => request<any>(`/invoices/${id}`),
   createInvoice: (body: any) => request<any>('/invoices', { method: 'POST', body: JSON.stringify(body) }),
+  updateInvoice: (id: number, body: any) =>
+    request<any>(`/invoices/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   addInvoicePayment: (id: number, body: any) =>
     request<any>(`/invoices/${id}/payments`, { method: 'POST', body: JSON.stringify(body) }),
-  refundInvoice: (id: number, reason: string) =>
-    request<any>(`/invoices/${id}/refund`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  refundInvoice: (id: number, reason: string, refund_method = 'original') =>
+    request<any>(`/invoices/${id}/refund`, { method: 'POST', body: JSON.stringify({ reason, refund_method }) }),
   deleteInvoice: (id: number) => request<any>(`/invoices/${id}`, { method: 'DELETE' }),
 
   // Packages
@@ -197,6 +199,8 @@ export const api = {
   // Daily / Date-Range Audit Report & Admin Backup/Reset
   getDailyReport: (from: string, to?: string) =>
     request<any>(`/reports/daily?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to || from)}`),
+  getLedger: (from: string, to?: string) =>
+    request<any>(`/ledger?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to || from)}`),
   getBackup: () => request<any>('/admin/backup'),
   restoreBackup: (backup: any) =>
     request<any>('/admin/restore', { method: 'POST', body: JSON.stringify(backup) }),

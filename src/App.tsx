@@ -30,6 +30,7 @@ import { StaffPage } from './pages/StaffPage';
 import { InventoryPage } from './pages/InventoryPage';
 import { ShiftsPage } from './pages/ShiftsPage';
 import { DailyAuditPage } from './pages/DailyAuditPage';
+import { LedgerPage } from './pages/LedgerPage';
 import { InvoicesPage } from './pages/InvoicesPage';
 import { SettingsCatalogPage } from './pages/SettingsCatalogPage';
 import { SyncServerPage } from './pages/SyncServerPage';
@@ -39,7 +40,7 @@ export function App() {
   const [lang, setLang] = useState<Lang>('ar');
   const [page, setPage] = useState<PageKey>('pos');
   const [clientsTab, setClientsTab] = useState<'clients' | 'packages' | 'followups'>('clients');
-  const [ledgerTab, setLedgerTab] = useState<'daily' | 'shifts' | 'reports'>('daily');
+  const [ledgerTab, setLedgerTab] = useState<'ledger' | 'daily' | 'shifts' | 'reports'>('ledger');
   const [adminTab, setAdminTab] = useState<'catalog' | 'inventory' | 'staff' | 'sync'>('catalog');
   const prevPendingRef = useRef<number | null>(null);
   const appVersionRef = useRef<string | null>(null);
@@ -62,6 +63,7 @@ export function App() {
   const [pendingBookingsCount, setPendingBookingsCount] = useState(0);
   const [invoicesCount, setInvoicesCount] = useState(0);
   const [receiptInvoice, setReceiptInvoice] = useState<Invoice | null>(null);
+  const [dataRevision, setDataRevision] = useState(0);
   const [prefillAppointment, setPrefillAppointment] = useState<Appointment | null>(null);
   const [offlineState, setOfflineState] = useState<OfflineState>(() => getOfflineState());
 
@@ -318,6 +320,7 @@ export function App() {
 
         {page === 'invoices' && (
           <InvoicesPage
+            key={`inv-${dataRevision}`}
             lang={lang}
             role={role}
             onViewInvoice={(inv) => setReceiptInvoice(inv)}
@@ -377,10 +380,16 @@ export function App() {
           <div>
             <div className="subtabs">
               <button
+                className={`subtab ${ledgerTab === 'ledger' ? 'active' : ''}`}
+                onClick={() => setLedgerTab('ledger')}
+              >
+                {lang === 'ar' ? 'الرايح والجاي وكشف الحساب' : 'Cash Flow & Audit'}
+              </button>
+              <button
                 className={`subtab ${ledgerTab === 'daily' ? 'active' : ''}`}
                 onClick={() => setLedgerTab('daily')}
               >
-                {lang === 'ar' ? 'الجرد اليومي والشهري' : 'Daily / Monthly Audit'}
+                {lang === 'ar' ? 'الجرد اليومي والشهري (PDF/Excel)' : 'Daily / Monthly Z-Report'}
               </button>
               <button
                 className={`subtab ${ledgerTab === 'shifts' ? 'active' : ''}`}
@@ -395,6 +404,9 @@ export function App() {
                 {lang === 'ar' ? 'ملخص العيادة' : 'Overall Summary'}
               </button>
             </div>
+            {ledgerTab === 'ledger' && (
+              <LedgerPage key={`led-${dataRevision}`} lang={lang} onViewInvoice={(inv) => setReceiptInvoice(inv)} />
+            )}
             {ledgerTab === 'daily' && (
               <DailyAuditPage
                 lang={lang}
@@ -469,6 +481,7 @@ export function App() {
         role={role}
         onUpdated={(updated) => {
           setReceiptInvoice(updated);
+          setDataRevision((n) => n + 1);
           loadBootstrap();
         }}
         onClose={() => setReceiptInvoice(null)}

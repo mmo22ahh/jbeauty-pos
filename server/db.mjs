@@ -313,6 +313,19 @@ const SCHEMA_SQL = `
     reason TEXT NOT NULL DEFAULT '',
     created_at TEXT DEFAULT (datetime('now', 'localtime'))
   );
+
+  CREATE TABLE IF NOT EXISTS accounting_audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    entity_type TEXT NOT NULL,
+    entity_id INTEGER,
+    reference_no TEXT DEFAULT '',
+    action TEXT NOT NULL,
+    summary_ar TEXT NOT NULL,
+    summary_en TEXT NOT NULL,
+    old_snapshot TEXT DEFAULT '',
+    new_snapshot TEXT DEFAULT '',
+    created_at TEXT DEFAULT (datetime('now', 'localtime'))
+  );
 `;
 
 async function safeAlter(sql) {
@@ -352,6 +365,8 @@ export function ensureReady() {
       await safeAlter("ALTER TABLE clinic_settings ADD COLUMN github_token TEXT NOT NULL DEFAULT ''");
       await safeAlter("ALTER TABLE clinic_settings ADD COLUMN last_backup_at TEXT NOT NULL DEFAULT ''");
       await safeAlter("ALTER TABLE clinic_settings ADD COLUMN last_backup_status TEXT NOT NULL DEFAULT ''");
+      await safeAlter("ALTER TABLE expenses ADD COLUMN payment_method TEXT NOT NULL DEFAULT 'cash'");
+      await safeAlter("ALTER TABLE treasury_movements ADD COLUMN payment_method TEXT NOT NULL DEFAULT 'cash'");
       await seedIfEmpty();
     })();
   }

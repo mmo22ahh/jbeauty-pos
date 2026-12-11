@@ -859,7 +859,7 @@ export function PosPage({
                     ['cash', lang === 'ar' ? 'كاش' : 'Cash'],
                     ['visa', lang === 'ar' ? 'فيزا' : 'Visa'],
                     ['instapay', lang === 'ar' ? 'إنستا باي' : 'InstaPay'],
-                    ['wallet', lang === 'ar' ? 'محفظة' : 'Wallet'],
+                    ['wallet', lang === 'ar' ? 'فودافون كاش' : 'Vodafone Cash'],
                   ] as const
                 ).map(([method, label]) => (
                   <button
@@ -889,7 +889,15 @@ export function PosPage({
                   />
                   <button
                     type="button"
-                    onClick={() => setSplitMode(true)}
+                    onClick={() => {
+                      const half = Math.floor(total / 2);
+                      const rest = Math.max(0, total - half);
+                      setSplitLines([
+                        { method: 'cash', amount: total > 0 ? String(half) : '' },
+                        { method: 'visa', amount: total > 0 ? String(rest) : '' },
+                      ]);
+                      setSplitMode(true);
+                    }}
                     style={{ background: 'none', border: 'none', color: 'var(--accent)', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap' }}
                   >
                     {lang === 'ar' ? 'تقسيم الدفع' : 'Split'}
@@ -916,8 +924,33 @@ export function PosPage({
                   {lang === 'ar' ? 'رجوع' : 'Single'}
                 </button>
               </div>
+              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                {(
+                  [
+                    ['cash', 'visa', lang === 'ar' ? 'نص كاش + فيزا' : '50/50 Cash+Visa'],
+                    ['cash', 'instapay', lang === 'ar' ? 'نص كاش + إنستا باي' : '50/50 Cash+InstaPay'],
+                    ['cash', 'wallet', lang === 'ar' ? 'نص كاش + فودافون كاش' : '50/50 Cash+VF Cash'],
+                  ] as const
+                ).map(([m1, m2, lbl]) => (
+                  <button
+                    key={lbl}
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    style={{ fontSize: '0.71rem', padding: '3px 7px' }}
+                    onClick={() => {
+                      const half = Math.floor(total / 2);
+                      setSplitLines([
+                        { method: m1, amount: String(half) },
+                        { method: m2, amount: String(Math.max(0, total - half)) },
+                      ]);
+                    }}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
               {splitLines.map((sl, idx) => (
-                <div key={idx} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                <div key={idx} style={{ display: 'grid', gridTemplateColumns: splitLines.length > 2 ? '1fr 1fr auto' : '1fr 1fr', gap: 6 }}>
                   <select
                     className="select"
                     value={sl.method}
@@ -930,7 +963,7 @@ export function PosPage({
                     <option value="cash">{lang === 'ar' ? 'كاش' : 'Cash'}</option>
                     <option value="visa">{lang === 'ar' ? 'فيزا' : 'Visa'}</option>
                     <option value="instapay">{lang === 'ar' ? 'إنستا باي' : 'InstaPay'}</option>
-                    <option value="wallet">{lang === 'ar' ? 'محفظة' : 'Wallet'}</option>
+                    <option value="wallet">{lang === 'ar' ? 'فودافون كاش' : 'Vodafone Cash'}</option>
                   </select>
                   <input
                     type="number"
@@ -944,15 +977,44 @@ export function PosPage({
                       )
                     }
                   />
+                  {splitLines.length > 2 && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => setSplitLines((prev) => prev.filter((_, i) => i !== idx))}
+                    >
+                      ×
+                    </button>
+                  )}
                 </div>
               ))}
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => setSplitLines((prev) => [...prev, { method: 'instapay', amount: '' }])}
-              >
-                {t.addPaymentLine}
-              </button>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  style={{ flex: 1 }}
+                  onClick={() => setSplitLines((prev) => [...prev, { method: 'instapay', amount: String(remaining > 0 ? remaining : '') }])}
+                >
+                  {t.addPaymentLine}
+                </button>
+                {remaining > 0 && splitLines.length >= 2 && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() =>
+                      setSplitLines((prev) =>
+                        prev.map((row, i) =>
+                          i === prev.length - 1
+                            ? { ...row, amount: String((Number(row.amount) || 0) + remaining) }
+                            : row
+                        )
+                      )
+                    }
+                  >
+                    {lang === 'ar' ? `أكمل الباقي (${remaining})` : `Fill (${remaining})`}
+                  </button>
+                )}
+              </div>
             </div>
           )}
 

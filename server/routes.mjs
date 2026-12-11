@@ -51,6 +51,63 @@ router.use((req, res, next) => {
 
 const asyncHandler = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
+const VALID_METHODS = ['cash', 'visa', 'instapay', 'wallet'];
+const METHOD_AR = { cash: 'كاش', visa: 'فيزا', instapay: 'إنستا باي', wallet: 'فودافون كاش', mixed: 'دفع مقسّم' };
+const METHOD_EN = { cash: 'Cash', visa: 'Visa', instapay: 'InstaPay', wallet: 'Vodafone Cash', mixed: 'Split' };
+
+function roundMoney(v) {
+  return Math.round((Number(v) || 0) * 100) / 100;
+}
+
+function cleanMethod(m) {
+  return VALID_METHODS.includes(String(m || '')) ? String(m) : 'cash';
+}
+
+function derivePaymentMethod(paymentRows) {
+  const positiveMethods = Array.from(
+    new Set(paymentRows.filter((p) => Number(p.amount) > 0).map((p) => cleanMethod(p.method)))
+  );
+  if (positiveMethods.length === 0) return 'cash';
+  if (positiveMethods.length === 1) return positiveMethods[0];
+  return 'mixed';
+}
+
+function summarizePayments(paymentRows, lang = 'ar') {
+  const labels = lang === 'ar' ? METHOD_AR : METHOD_EN;
+  const byM = new Map();
+  for (const p of paymentRows) {
+    const amt = roundMoney(p.amount);
+    if (amt <= 0) continue;
+    const m = cleanMethod(p.method);
+    byM.set(m, roundMoney((byM.get(m) || 0) + amt));
+  }
+  if (byM.size === 0) return lang === 'ar' ? 'بدون دفع (آجل)' : 'Unpaid';
+  return Array.from(byM.entries())
+    .map(([m, amt]) => `${labels[m] || m} ${amt}`)
+    .join(' + ');
+}
+
+async function logAccountingAudit({ entityType, entityId = null, referenceNo = '', action, summaryAr, summaryEn, oldSnapshot = null, newSnapshot = null }) {
+  try {
+    await dbRun(
+      `INSERT INTO accounting_audit_log (entity_type, entity_id, reference_no, action, summary_ar, summary_en, old_snapshot, new_snapshot)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        entityType,
+        entityId,
+        referenceNo,
+        action,
+        summaryAr,
+        summaryEn,
+        oldSnapshot ? JSON.stringify(oldSnapshot) : '',
+        newSnapshot ? JSON.stringify(newSnapshot) : '',
+      ]
+    );
+  } catch {
+    // Never break transaction if audit logging fails
+  }
+}
+
 async function getActiveShift() {
   return dbGet("SELECT * FROM shifts WHERE status = 'open' ORDER BY id DESC LIMIT 1");
 }
@@ -818,32 +875,266 @@ router.post(
   })
 );
 
+router.put(
+  '/invoices/:id',
+  asyncHandler(async (req, res) => {
+    const invoiceId = Number(req.params.id);
+    const oldInv = await getFullInvoice(invoiceId);
+    if (!oldInv) return res.status(404).json({ error: 'Invoice not found' });
+    if (oldInv.is_refunded) return res.status(400).json({ error: 'Cannot edit a refunded invoice' });
+
+    const {
+      client_id = oldInv.client_id,
+      client_name = '',
+      client_phone = '',
+      items = null,
+      discount = oldInv.discount,
+      payments = null,
+      notes = oldInv.notes,
+    } = req.body;
+
+    // Resolve client if changed
+    let resolvedClientId = client_id ? Number(client_id) : null;
+    const cleanPhone = String(client_phone || '').trim();
+    const cleanName = String(client_name || '').trim();
+    if (!resolvedClientId && (cleanPhone || cleanName)) {
+      const existing = cleanPhone ? await dbGet('SELECT id FROM clients WHERE phone = ?', [cleanPhone]) : null;
+      if (existing) {
+        resolvedClientId = existing.id;
+      } else {
+        const cInfo = await dbRun('INSERT INTO clients (name, phone, notes, allergies) VALUES (?, ?, ?, ?)', [
+          cleanName || cleanPhone,
+          cleanPhone || '-',
+          '',
+          '',
+        ]);
+        resolvedClientId = cInfo.lastInsertRowid;
+      }
+    }
+
+    // Recompute items & adjust inventory deltas if items array was sent
+    let subtotal = roundMoney(oldInv.subtotal);
+    if (Array.isArray(items) && items.length > 0) {
+      // Compute old consumable usage per inventory item
+      const oldUsage = new Map();
+      for (const oldIt of oldInv.items || []) {
+        if (oldIt.catalog_id && oldIt.item_type !== 'package') {
+          const cat = await dbGet('SELECT inventory_item_id, consumable_qty FROM catalog WHERE id = ?', [oldIt.catalog_id]);
+          if (cat?.inventory_item_id && Number(cat.consumable_qty) > 0) {
+            oldUsage.set(
+              cat.inventory_item_id,
+              (oldUsage.get(cat.inventory_item_id) || 0) + Number(cat.consumable_qty) * Number(oldIt.qty)
+            );
+          }
+        }
+      }
+
+      subtotal = 0;
+      const preparedItems = [];
+      const newUsage = new Map();
+
+      for (const it of items) {
+        const cat = it.catalog_id ? await dbGet('SELECT * FROM catalog WHERE id = ?', [Number(it.catalog_id)]) : null;
+        const qty = Math.max(1, Number(it.qty) || 1);
+        const unitPrice = roundMoney(it.unit_price ?? cat?.price ?? 0);
+        const lineTotal = roundMoney(unitPrice * qty);
+        subtotal = roundMoney(subtotal + lineTotal);
+
+        const staffId = it.staff_id ? Number(it.staff_id) : null;
+        let commissionRate = 0;
+        let commissionAmount = 0;
+        if (staffId && (cat?.type || it.item_type) !== 'product') {
+          const staffRow = await dbGet('SELECT commission_rate FROM staff WHERE id = ?', [staffId]);
+          if (staffRow) {
+            commissionRate = Number(staffRow.commission_rate);
+            commissionAmount = roundMoney((lineTotal * commissionRate) / 100);
+          }
+        }
+
+        if (cat?.inventory_item_id && Number(cat.consumable_qty) > 0 && (cat.type || it.item_type) !== 'package') {
+          newUsage.set(
+            cat.inventory_item_id,
+            (newUsage.get(cat.inventory_item_id) || 0) + Number(cat.consumable_qty) * qty
+          );
+        }
+
+        preparedItems.push({
+          catalog_id: cat?.id || (it.catalog_id ? Number(it.catalog_id) : null),
+          item_type: cat?.type || it.item_type || 'service',
+          name_ar: it.name_ar || cat?.name_ar || '',
+          name_en: it.name_en || cat?.name_en || it.name_ar || '',
+          staff_id: staffId,
+          qty,
+          unit_price: unitPrice,
+          line_total: lineTotal,
+          commission_rate: commissionRate,
+          commission_amount: commissionAmount,
+        });
+      }
+
+      // Apply exact inventory deltas
+      const allInvIds = new Set([...oldUsage.keys(), ...newUsage.keys()]);
+      for (const invId of allInvIds) {
+        const delta = (oldUsage.get(invId) || 0) - (newUsage.get(invId) || 0);
+        if (delta !== 0) {
+          await adjustStockWithLog(invId, delta, `تعديل فاتورة ${oldInv.invoice_no}`);
+        }
+      }
+
+      await dbRun('DELETE FROM invoice_items WHERE invoice_id = ?', [invoiceId]);
+      for (const it of preparedItems) {
+        await dbRun(
+          `INSERT INTO invoice_items (invoice_id, catalog_id, item_type, name_ar, name_en, staff_id, qty, unit_price, line_total, commission_rate, commission_amount)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            invoiceId,
+            it.catalog_id,
+            it.item_type,
+            it.name_ar,
+            it.name_en,
+            it.staff_id,
+            it.qty,
+            it.unit_price,
+            it.line_total,
+            it.commission_rate,
+            it.commission_amount,
+          ]
+        );
+      }
+    }
+
+    const discountNum = roundMoney(Math.max(0, Number(discount) || 0));
+    const taxableBase = roundMoney(Math.max(0, subtotal - discountNum));
+    const settingsRow = await dbGet('SELECT tax_rate FROM clinic_settings WHERE id = 1');
+    const taxRate = Number(settingsRow?.tax_rate || 0);
+    const taxAmount = roundMoney((taxableBase * taxRate) / 100);
+    const total = roundMoney(taxableBase + taxAmount);
+
+    // Replace payments if sent (preserving original shift_id and created_at so Treasury & Z-Report match 100%)
+    if (Array.isArray(payments)) {
+      const cleaned = payments
+        .filter((p) => Number(p.amount) > 0)
+        .map((p) => ({
+          amount: roundMoney(p.amount),
+          method: cleanMethod(p.method),
+          note: String(p.note || 'تعديل دفع / Payment updated').trim(),
+        }));
+
+      let remainingCap = total;
+      const validPayments = [];
+      for (const p of cleaned) {
+        if (remainingCap <= 0) break;
+        const applied = roundMoney(Math.min(p.amount, remainingCap));
+        if (applied > 0) {
+          validPayments.push({ ...p, amount: applied });
+          remainingCap = roundMoney(remainingCap - applied);
+        }
+      }
+
+      const targetShiftId = oldInv.shift_id || (await getActiveShift())?.id || null;
+      await dbRun('DELETE FROM invoice_payments WHERE invoice_id = ?', [invoiceId]);
+      for (const p of validPayments) {
+        await dbRun(
+          'INSERT INTO invoice_payments (invoice_id, shift_id, amount, method, note, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+          [invoiceId, targetShiftId, p.amount, p.method, p.note, oldInv.created_at]
+        );
+      }
+    }
+
+    const finalPayments = await dbAll('SELECT * FROM invoice_payments WHERE invoice_id = ? ORDER BY id ASC', [invoiceId]);
+    const paidAmount = roundMoney(finalPayments.reduce((s, p) => s + Number(p.amount || 0), 0));
+    const remainingAmount = roundMoney(Math.max(0, total - paidAmount));
+    const status = remainingAmount <= 0 ? 'paid' : paidAmount > 0 ? 'partial' : 'unpaid';
+    const paymentMethod = derivePaymentMethod(finalPayments);
+
+    await dbRun(
+      `UPDATE invoices
+       SET client_id = ?, subtotal = ?, discount = ?, tax_amount = ?, total = ?,
+           paid_amount = ?, remaining_amount = ?, payment_method = ?, status = ?, notes = ?
+       WHERE id = ?`,
+      [
+        resolvedClientId,
+        subtotal,
+        discountNum,
+        taxAmount,
+        total,
+        paidAmount,
+        remainingAmount,
+        paymentMethod,
+        status,
+        String(notes || '').trim(),
+        invoiceId,
+      ]
+    );
+
+    const updatedInv = await getFullInvoice(invoiceId);
+    const oldPayAr = summarizePayments(oldInv.payments || [], 'ar');
+    const newPayAr = summarizePayments(updatedInv.payments || [], 'ar');
+    const oldPayEn = summarizePayments(oldInv.payments || [], 'en');
+    const newPayEn = summarizePayments(updatedInv.payments || [], 'en');
+
+    await logAccountingAudit({
+      entityType: 'invoice',
+      entityId: invoiceId,
+      referenceNo: updatedInv.invoice_no,
+      action: 'edit',
+      summaryAr: `تعديل فاتورة ${updatedInv.invoice_no}: الإجمالي ${oldInv.total} ← ${updatedInv.total} ج.م | الدفع: (${oldPayAr}) ← (${newPayAr})`,
+      summaryEn: `Edited ${updatedInv.invoice_no}: Total ${oldInv.total} → ${updatedInv.total} EGP | Payment: (${oldPayEn}) → (${newPayEn})`,
+      oldSnapshot: { total: oldInv.total, discount: oldInv.discount, paid: oldInv.paid_amount, payments: oldInv.payments },
+      newSnapshot: { total: updatedInv.total, discount: updatedInv.discount, paid: updatedInv.paid_amount, payments: updatedInv.payments },
+    });
+
+    res.json(updatedInv);
+  })
+);
+
 router.post(
   '/invoices/:id/payments',
   asyncHandler(async (req, res) => {
     const invoiceId = Number(req.params.id);
     const { amount, method = 'cash', note = '' } = req.body;
-    const amt = Number(amount);
-    if (!amt || amt <= 0) return res.status(400).json({ error: 'Valid payment amount required' });
+    const rawAmt = roundMoney(amount);
+    if (!rawAmt || rawAmt <= 0) return res.status(400).json({ error: 'Valid payment amount required' });
 
     const inv = await dbGet('SELECT * FROM invoices WHERE id = ?', [invoiceId]);
     if (!inv) return res.status(404).json({ error: 'Invoice not found' });
+    if (inv.is_refunded) return res.status(400).json({ error: 'Cannot collect payment on a refunded invoice' });
 
+    const remainingNow = roundMoney(Math.max(0, Number(inv.total) - Number(inv.paid_amount)));
+    if (remainingNow <= 0) return res.status(400).json({ error: 'Invoice is already fully paid' });
+
+    const appliedAmt = roundMoney(Math.min(rawAmt, remainingNow));
+    const cleanM = cleanMethod(method);
     const shift = await getActiveShift();
-    const newPaid = Number(inv.paid_amount) + amt;
-    const newRemaining = Math.max(0, Number(inv.total) - newPaid);
-    const newStatus = newRemaining <= 0 ? 'paid' : 'partial';
 
     await dbRun(
       'INSERT INTO invoice_payments (invoice_id, shift_id, amount, method, note) VALUES (?, ?, ?, ?, ?)',
-      [invoiceId, shift ? shift.id : null, amt, method, note]
+      [invoiceId, shift ? shift.id : null, appliedAmt, cleanM, String(note || 'تحصيل متبقي / Balance Settlement').trim()]
     );
-    await dbRun('UPDATE invoices SET paid_amount = ?, remaining_amount = ?, status = ? WHERE id = ?', [
+
+    const allPay = await dbAll('SELECT * FROM invoice_payments WHERE invoice_id = ? ORDER BY id ASC', [invoiceId]);
+    const newPaid = roundMoney(allPay.reduce((s, p) => s + Number(p.amount || 0), 0));
+    const newRemaining = roundMoney(Math.max(0, Number(inv.total) - newPaid));
+    const newStatus = newRemaining <= 0 ? 'paid' : 'partial';
+    const newMethod = derivePaymentMethod(allPay);
+
+    await dbRun('UPDATE invoices SET paid_amount = ?, remaining_amount = ?, payment_method = ?, status = ? WHERE id = ?', [
       newPaid,
       newRemaining,
+      newMethod,
       newStatus,
       invoiceId,
     ]);
+
+    await logAccountingAudit({
+      entityType: 'invoice',
+      entityId: invoiceId,
+      referenceNo: inv.invoice_no,
+      action: 'collect_balance',
+      summaryAr: `تحصيل متبقي على فاتورة ${inv.invoice_no}: +${appliedAmt} ج.م (${METHOD_AR[cleanM]})`,
+      summaryEn: `Balance collected on ${inv.invoice_no}: +${appliedAmt} EGP (${METHOD_EN[cleanM]})`,
+    });
+
     res.json(await getFullInvoice(invoiceId));
   })
 );
@@ -852,7 +1143,7 @@ router.post(
   '/invoices/:id/refund',
   asyncHandler(async (req, res) => {
     const invoiceId = Number(req.params.id);
-    const { reason = '' } = req.body;
+    const { reason = '', refund_method = 'original' } = req.body;
     const inv = await dbGet('SELECT * FROM invoices WHERE id = ?', [invoiceId]);
     if (!inv) return res.status(404).json({ error: 'Invoice not found' });
     if (inv.is_refunded) return res.status(400).json({ error: 'Invoice already refunded' });
@@ -868,14 +1159,32 @@ router.post(
       }
     }
 
-    if (Number(inv.paid_amount) > 0) {
-      const method = ['cash', 'visa', 'instapay', 'wallet'].includes(inv.payment_method)
-        ? inv.payment_method
-        : 'cash';
-      await dbRun(
-        'INSERT INTO invoice_payments (invoice_id, shift_id, amount, method, note) VALUES (?, ?, ?, ?, ?)',
-        [invoiceId, shift ? shift.id : null, -Number(inv.paid_amount), method, `مرتجع / Refund: ${reason}`]
-      );
+    const existingPayments = await dbAll('SELECT * FROM invoice_payments WHERE invoice_id = ?', [invoiceId]);
+    const netPaidTotal = roundMoney(existingPayments.reduce((s, p) => s + Number(p.amount || 0), 0));
+
+    if (netPaidTotal > 0) {
+      if (refund_method && VALID_METHODS.includes(refund_method)) {
+        // Explicit single refund channel chosen by cashier (e.g. refund all in Cash)
+        await dbRun(
+          'INSERT INTO invoice_payments (invoice_id, shift_id, amount, method, note) VALUES (?, ?, ?, ?, ?)',
+          [invoiceId, shift ? shift.id : null, -netPaidTotal, refund_method, `مرتجع / Refund: ${reason}`]
+        );
+      } else {
+        // Exact per-method reversal so mixed Cash+Visa/InstaPay/Vodafone Cash stay 100% balanced!
+        const byMethod = new Map();
+        for (const p of existingPayments) {
+          const m = cleanMethod(p.method);
+          byMethod.set(m, roundMoney((byMethod.get(m) || 0) + Number(p.amount || 0)));
+        }
+        for (const [m, amt] of byMethod.entries()) {
+          if (amt > 0) {
+            await dbRun(
+              'INSERT INTO invoice_payments (invoice_id, shift_id, amount, method, note) VALUES (?, ?, ?, ?, ?)',
+              [invoiceId, shift ? shift.id : null, -amt, m, `مرتجع / Refund: ${reason}`]
+            );
+          }
+        }
+      }
     }
 
     await dbRun('UPDATE invoices SET is_refunded = 1, refund_reason = ?, remaining_amount = 0 WHERE id = ?', [
@@ -884,6 +1193,15 @@ router.post(
     ]);
     await dbRun('UPDATE invoice_items SET commission_amount = 0 WHERE invoice_id = ?', [invoiceId]);
     await dbRun('DELETE FROM client_packages WHERE invoice_id = ? AND used_sessions = 0', [invoiceId]);
+
+    await logAccountingAudit({
+      entityType: 'invoice',
+      entityId: invoiceId,
+      referenceNo: inv.invoice_no,
+      action: 'refund',
+      summaryAr: `مرتجع فاتورة ${inv.invoice_no} بمبلغ ${netPaidTotal} ج.م${reason ? ` (${reason})` : ''}`,
+      summaryEn: `Refunded ${inv.invoice_no} for ${netPaidTotal} EGP${reason ? ` (${reason})` : ''}`,
+    });
 
     res.json(await getFullInvoice(invoiceId));
   })
@@ -1206,16 +1524,38 @@ router.get(
         dbAll('SELECT * FROM treasury_movements WHERE shift_id = ? ORDER BY id DESC', [activeShift.id]),
       ]);
 
-      const cashIn = Number(payRows.find((r) => r.method === 'cash')?.total || 0);
-      const visaIn = Number(payRows.find((r) => r.method === 'visa')?.total || 0);
-      const instapayIn = Number(payRows.find((r) => r.method === 'instapay')?.total || 0);
-      const walletIn = Number(payRows.find((r) => r.method === 'wallet')?.total || 0);
-      const totalCollected = payRows.reduce((s, r) => s + Number(r.total || 0), 0);
-      const totalExpenses = expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
-      const totalDeposits = movements.filter((m) => m.type === 'in').reduce((s, m) => s + Number(m.amount || 0), 0);
-      const totalWithdrawals = movements.filter((m) => m.type === 'out').reduce((s, m) => s + Number(m.amount || 0), 0);
-      const expectedCash =
-        Number(activeShift.opening_cash) + cashIn + totalDeposits - totalExpenses - totalWithdrawals;
+      const cashIn = roundMoney(payRows.find((r) => r.method === 'cash')?.total || 0);
+      const visaIn = roundMoney(payRows.find((r) => r.method === 'visa')?.total || 0);
+      const instapayIn = roundMoney(payRows.find((r) => r.method === 'instapay')?.total || 0);
+      const walletIn = roundMoney(payRows.find((r) => r.method === 'wallet')?.total || 0);
+      const totalCollected = roundMoney(payRows.reduce((s, r) => s + Number(r.total || 0), 0));
+
+      const sumExp = (m) => roundMoney(expenses.filter((e) => cleanMethod(e.payment_method) === m).reduce((s, e) => s + Number(e.amount || 0), 0));
+      const sumMov = (type, m) =>
+        roundMoney(movements.filter((mv) => mv.type === type && cleanMethod(mv.payment_method) === m).reduce((s, mv) => s + Number(mv.amount || 0), 0));
+
+      const cashExpenses = sumExp('cash');
+      const visaExpenses = sumExp('visa');
+      const instapayExpenses = sumExp('instapay');
+      const walletExpenses = sumExp('wallet');
+      const totalExpenses = roundMoney(expenses.reduce((s, e) => s + Number(e.amount || 0), 0));
+
+      const cashDeposits = sumMov('in', 'cash');
+      const cashWithdrawals = sumMov('out', 'cash');
+      const totalDeposits = roundMoney(movements.filter((m) => m.type === 'in').reduce((s, m) => s + Number(m.amount || 0), 0));
+      const totalWithdrawals = roundMoney(movements.filter((m) => m.type === 'out').reduce((s, m) => s + Number(m.amount || 0), 0));
+
+      // Physical Cash Drawer ONLY counts cash inflows/outflows (never corrupted by InstaPay/Visa expenses!)
+      const expectedCash = roundMoney(
+        Number(activeShift.opening_cash) + cashIn + cashDeposits - cashExpenses - cashWithdrawals
+      );
+
+      const channelBalances = {
+        cash: expectedCash,
+        visa: roundMoney(visaIn + sumMov('in', 'visa') - visaExpenses - sumMov('out', 'visa')),
+        instapay: roundMoney(instapayIn + sumMov('in', 'instapay') - instapayExpenses - sumMov('out', 'instapay')),
+        wallet: roundMoney(walletIn + sumMov('in', 'wallet') - walletExpenses - sumMov('out', 'wallet')),
+      };
 
       summary = {
         shift: activeShift,
@@ -1226,11 +1566,16 @@ router.get(
         visaIn,
         instapayIn,
         walletIn,
+        cashExpenses,
+        nonCashExpenses: roundMoney(totalExpenses - cashExpenses),
+        cashDeposits,
+        cashWithdrawals,
         totalDeposits,
         totalWithdrawals,
         totalCollected,
         totalExpenses,
         expectedCash,
+        channelBalances,
       };
     }
 
@@ -1261,26 +1606,32 @@ router.post(
     const shift = await dbGet('SELECT * FROM shifts WHERE id = ?', [id]);
     if (!shift) return res.status(404).json({ error: 'Shift not found' });
 
-    const [cashRow, visaRow, instapayRow, walletRow, expRow, depRow, withRow, invRow] = await Promise.all([
+    const [cashRow, visaRow, instapayRow, walletRow, cashExpRow, allExpRow, cashDepRow, cashWithRow, allDepRow, allWithRow, invRow] = await Promise.all([
       dbGet("SELECT COALESCE(SUM(amount), 0) as total FROM invoice_payments WHERE shift_id = ? AND method = 'cash'", [id]),
       dbGet("SELECT COALESCE(SUM(amount), 0) as total FROM invoice_payments WHERE shift_id = ? AND method = 'visa'", [id]),
       dbGet("SELECT COALESCE(SUM(amount), 0) as total FROM invoice_payments WHERE shift_id = ? AND method = 'instapay'", [id]),
       dbGet("SELECT COALESCE(SUM(amount), 0) as total FROM invoice_payments WHERE shift_id = ? AND method = 'wallet'", [id]),
+      dbGet("SELECT COALESCE(SUM(amount), 0) as total FROM expenses WHERE shift_id = ? AND COALESCE(payment_method, 'cash') = 'cash'", [id]),
       dbGet('SELECT COALESCE(SUM(amount), 0) as total FROM expenses WHERE shift_id = ?', [id]),
+      dbGet("SELECT COALESCE(SUM(amount), 0) as total FROM treasury_movements WHERE shift_id = ? AND type = 'in' AND COALESCE(payment_method, 'cash') = 'cash'", [id]),
+      dbGet("SELECT COALESCE(SUM(amount), 0) as total FROM treasury_movements WHERE shift_id = ? AND type = 'out' AND COALESCE(payment_method, 'cash') = 'cash'", [id]),
       dbGet("SELECT COALESCE(SUM(amount), 0) as total FROM treasury_movements WHERE shift_id = ? AND type = 'in'", [id]),
       dbGet("SELECT COALESCE(SUM(amount), 0) as total FROM treasury_movements WHERE shift_id = ? AND type = 'out'", [id]),
       dbGet('SELECT COUNT(*) as c FROM invoices WHERE shift_id = ? AND COALESCE(is_refunded, 0) = 0', [id]),
     ]);
 
-    const cashIn = Number(cashRow?.total || 0);
-    const visaIn = Number(visaRow?.total || 0);
-    const instapayIn = Number(instapayRow?.total || 0);
-    const walletIn = Number(walletRow?.total || 0);
-    const totalExpenses = Number(expRow?.total || 0);
-    const totalDeposits = Number(depRow?.total || 0);
-    const totalWithdrawals = Number(withRow?.total || 0);
+    const cashIn = roundMoney(cashRow?.total || 0);
+    const visaIn = roundMoney(visaRow?.total || 0);
+    const instapayIn = roundMoney(instapayRow?.total || 0);
+    const walletIn = roundMoney(walletRow?.total || 0);
+    const cashExpenses = roundMoney(cashExpRow?.total || 0);
+    const totalExpenses = roundMoney(allExpRow?.total || 0);
+    const cashDeposits = roundMoney(cashDepRow?.total || 0);
+    const cashWithdrawals = roundMoney(cashWithRow?.total || 0);
+    const totalDeposits = roundMoney(allDepRow?.total || 0);
+    const totalWithdrawals = roundMoney(allWithRow?.total || 0);
     const invCount = Number(invRow?.c || 0);
-    const expectedCash = Number(shift.opening_cash) + cashIn + totalDeposits - totalExpenses - totalWithdrawals;
+    const expectedCash = roundMoney(Number(shift.opening_cash) + cashIn + cashDeposits - cashExpenses - cashWithdrawals);
 
     await dbRun(
       `UPDATE shifts
@@ -1309,13 +1660,22 @@ router.post(
 router.post(
   '/expenses',
   asyncHandler(async (req, res) => {
-    const { category_ar = 'مصروفات عامة', category_en = 'General Expense', description, amount } = req.body;
+    const { category_ar = 'مصروفات عامة', category_en = 'General Expense', description, amount, payment_method = 'cash' } = req.body;
     if (!description || !amount) return res.status(400).json({ error: 'Description and amount required' });
     const shift = await getActiveShift();
+    const cleanM = cleanMethod(payment_method);
+    const amt = roundMoney(Math.abs(Number(amount)));
     const info = await dbRun(
-      'INSERT INTO expenses (shift_id, category_ar, category_en, description, amount) VALUES (?, ?, ?, ?, ?)',
-      [shift ? shift.id : null, category_ar, category_en, String(description).trim(), Number(amount)]
+      'INSERT INTO expenses (shift_id, category_ar, category_en, description, amount, payment_method) VALUES (?, ?, ?, ?, ?, ?)',
+      [shift ? shift.id : null, category_ar, category_en, String(description).trim(), amt, cleanM]
     );
+    await logAccountingAudit({
+      entityType: 'expense',
+      entityId: info.lastInsertRowid,
+      action: 'create',
+      summaryAr: `مصروف: ${String(description).trim()} — ${amt} ج.م (${METHOD_AR[cleanM]})`,
+      summaryEn: `Expense: ${String(description).trim()} — ${amt} EGP (${METHOD_EN[cleanM]})`,
+    });
     res.status(201).json(await dbGet('SELECT * FROM expenses WHERE id = ?', [info.lastInsertRowid]));
   })
 );
@@ -1323,7 +1683,17 @@ router.post(
 router.delete(
   '/expenses/:id',
   asyncHandler(async (req, res) => {
+    const exp = await dbGet('SELECT * FROM expenses WHERE id = ?', [Number(req.params.id)]);
     await dbRun('DELETE FROM expenses WHERE id = ?', [Number(req.params.id)]);
+    if (exp) {
+      await logAccountingAudit({
+        entityType: 'expense',
+        entityId: exp.id,
+        action: 'delete',
+        summaryAr: `حذف مصروف: ${exp.description} (${exp.amount} ج.م)`,
+        summaryEn: `Deleted expense: ${exp.description} (${exp.amount} EGP)`,
+      });
+    }
     res.json({ ok: true });
   })
 );
@@ -1331,17 +1701,24 @@ router.delete(
 router.post(
   '/treasury',
   asyncHandler(async (req, res) => {
-    const { type, reason, amount } = req.body;
+    const { type, reason, amount, payment_method = 'cash' } = req.body;
     if (!['in', 'out'].includes(type) || !reason || !Number(amount)) {
       return res.status(400).json({ error: 'Valid type, reason, and amount required' });
     }
     const shift = await getActiveShift();
-    const info = await dbRun('INSERT INTO treasury_movements (shift_id, type, reason, amount) VALUES (?, ?, ?, ?)', [
-      shift ? shift.id : null,
-      type,
-      String(reason).trim(),
-      Math.abs(Number(amount)),
-    ]);
+    const cleanM = cleanMethod(payment_method);
+    const amt = roundMoney(Math.abs(Number(amount)));
+    const info = await dbRun(
+      'INSERT INTO treasury_movements (shift_id, type, reason, amount, payment_method) VALUES (?, ?, ?, ?, ?)',
+      [shift ? shift.id : null, type, String(reason).trim(), amt, cleanM]
+    );
+    await logAccountingAudit({
+      entityType: 'treasury',
+      entityId: info.lastInsertRowid,
+      action: type,
+      summaryAr: `${type === 'in' ? 'إيداع خزنة' : 'سحب / توريد'}: ${String(reason).trim()} — ${amt} ج.م (${METHOD_AR[cleanM]})`,
+      summaryEn: `${type === 'in' ? 'Deposit' : 'Withdrawal'}: ${String(reason).trim()} — ${amt} EGP (${METHOD_EN[cleanM]})`,
+    });
     res.status(201).json(await dbGet('SELECT * FROM treasury_movements WHERE id = ?', [info.lastInsertRowid]));
   })
 );
@@ -1692,11 +2069,14 @@ router.get(
 
     const activeInvoices = invoices.filter((i) => !i.is_refunded);
     const totalBilled = activeInvoices.reduce((s, i) => s + Number(i.total || 0), 0);
-    const totalDiscounts = activeInvoices.reduce((s, i) => s + Number(i.discount || 0), 0);
-    const totalReceivables = activeInvoices.reduce((s, i) => s + Number(i.remaining_amount || 0), 0);
-    const totalCollected = paymentsByMethod.reduce((s, p) => s + Number(p.total || 0), 0);
-    const cashCollected = Number(paymentsByMethod.find((p) => p.method === 'cash')?.total || 0);
-    const totalExpenses = expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+    const totalDiscounts = roundMoney(activeInvoices.reduce((s, i) => s + Number(i.discount || 0), 0));
+    const totalReceivables = roundMoney(activeInvoices.reduce((s, i) => s + Number(i.remaining_amount || 0), 0));
+    const totalCollected = roundMoney(paymentsByMethod.reduce((s, p) => s + Number(p.total || 0), 0));
+    const cashCollected = roundMoney(paymentsByMethod.find((p) => p.method === 'cash')?.total || 0);
+    const totalExpenses = roundMoney(expenses.reduce((s, e) => s + Number(e.amount || 0), 0));
+    const cashExpenses = roundMoney(
+      expenses.filter((e) => cleanMethod(e.payment_method) === 'cash').reduce((s, e) => s + Number(e.amount || 0), 0)
+    );
 
     res.json({
       date: fromDate === toDate ? fromDate : `${fromDate} → ${toDate}`,
@@ -1705,13 +2085,14 @@ router.get(
       summary: {
         invoicesCount: activeInvoices.length,
         refundedCount: invoices.length - activeInvoices.length,
-        totalBilled,
+        totalBilled: roundMoney(totalBilled),
         totalDiscounts,
         totalCollected,
         cashCollected,
         totalExpenses,
-        netTotal: totalCollected - totalExpenses,
-        netCash: cashCollected - totalExpenses,
+        cashExpenses,
+        netTotal: roundMoney(totalCollected - totalExpenses),
+        netCash: roundMoney(cashCollected - cashExpenses),
         totalReceivables,
         packageSessionsCount: packageSessions.length,
       },
@@ -1720,6 +2101,160 @@ router.get(
       invoices,
       expenses,
       packageSessions,
+    });
+  })
+);
+
+// --- COMPLETE CASH-FLOW LEDGER ("الرايح والجاي") & AUDIT LOG ---
+router.get(
+  '/ledger',
+  asyncHandler(async (req, res) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const fromDate = String(req.query.from || today);
+    const toDate = String(req.query.to || fromDate);
+
+    const [payments, expenses, movements, auditLogs, receivablesRow] = await Promise.all([
+      dbAll(
+        `SELECT ip.*, i.invoice_no, i.is_refunded, c.name as client_name, c.phone as client_phone
+         FROM invoice_payments ip
+         LEFT JOIN invoices i ON i.id = ip.invoice_id
+         LEFT JOIN clients c ON c.id = i.client_id
+         WHERE date(ip.created_at) BETWEEN ? AND ?
+         ORDER BY ip.created_at DESC, ip.id DESC`,
+        [fromDate, toDate]
+      ),
+      dbAll(
+        `SELECT * FROM expenses WHERE date(created_at) BETWEEN ? AND ? ORDER BY created_at DESC, id DESC`,
+        [fromDate, toDate]
+      ),
+      dbAll(
+        `SELECT * FROM treasury_movements WHERE date(created_at) BETWEEN ? AND ? ORDER BY created_at DESC, id DESC`,
+        [fromDate, toDate]
+      ),
+      dbAll(
+        `SELECT * FROM accounting_audit_log WHERE date(created_at) BETWEEN ? AND ? ORDER BY id DESC LIMIT 150`,
+        [fromDate, toDate]
+      ),
+      dbGet(
+        `SELECT COALESCE(SUM(remaining_amount), 0) as total FROM invoices WHERE COALESCE(is_refunded, 0) = 0`
+      ),
+    ]);
+
+    const channels = {
+      cash: { method: 'cash', in: 0, out: 0, net: 0 },
+      visa: { method: 'visa', in: 0, out: 0, net: 0 },
+      instapay: { method: 'instapay', in: 0, out: 0, net: 0 },
+      wallet: { method: 'wallet', in: 0, out: 0, net: 0 },
+    };
+
+    const entries = [];
+
+    for (const p of payments) {
+      const m = cleanMethod(p.method);
+      const amt = roundMoney(p.amount);
+      if (amt >= 0) {
+        channels[m].in = roundMoney(channels[m].in + amt);
+        entries.push({
+          id: `pay-${p.id}`,
+          direction: 'in',
+          kind: 'invoice_payment',
+          method: m,
+          amount: amt,
+          title_ar: `فاتورة ${p.invoice_no || ''} — ${p.client_name || 'عميل نقدي'}`,
+          title_en: `Invoice ${p.invoice_no || ''} — ${p.client_name || 'Walk-in'}`,
+          note: p.note || '',
+          invoice_id: p.invoice_id,
+          created_at: p.created_at,
+        });
+      } else {
+        const absAmt = roundMoney(Math.abs(amt));
+        channels[m].out = roundMoney(channels[m].out + absAmt);
+        entries.push({
+          id: `ref-${p.id}`,
+          direction: 'out',
+          kind: 'refund',
+          method: m,
+          amount: absAmt,
+          title_ar: `مرتجع فاتورة ${p.invoice_no || ''} — ${p.client_name || 'عميل نقدي'}`,
+          title_en: `Refund ${p.invoice_no || ''} — ${p.client_name || 'Walk-in'}`,
+          note: p.note || '',
+          invoice_id: p.invoice_id,
+          created_at: p.created_at,
+        });
+      }
+    }
+
+    for (const e of expenses) {
+      const m = cleanMethod(e.payment_method);
+      const amt = roundMoney(e.amount);
+      channels[m].out = roundMoney(channels[m].out + amt);
+      entries.push({
+        id: `exp-${e.id}`,
+        direction: 'out',
+        kind: 'expense',
+        method: m,
+        amount: amt,
+        title_ar: `مصروف: ${e.description}`,
+        title_en: `Expense: ${e.description}`,
+        note: e.category_ar || '',
+        created_at: e.created_at,
+      });
+    }
+
+    for (const mv of movements) {
+      const m = cleanMethod(mv.payment_method);
+      const amt = roundMoney(mv.amount);
+      if (mv.type === 'in') {
+        channels[m].in = roundMoney(channels[m].in + amt);
+        entries.push({
+          id: `mov-${mv.id}`,
+          direction: 'in',
+          kind: 'deposit',
+          method: m,
+          amount: amt,
+          title_ar: `إيداع / تغذية: ${mv.reason}`,
+          title_en: `Deposit: ${mv.reason}`,
+          note: '',
+          created_at: mv.created_at,
+        });
+      } else {
+        channels[m].out = roundMoney(channels[m].out + amt);
+        entries.push({
+          id: `mov-${mv.id}`,
+          direction: 'out',
+          kind: 'withdrawal',
+          method: m,
+          amount: amt,
+          title_ar: `سحب / توريد: ${mv.reason}`,
+          title_en: `Withdrawal: ${mv.reason}`,
+          note: '',
+          created_at: mv.created_at,
+        });
+      }
+    }
+
+    let totalIn = 0;
+    let totalOut = 0;
+    for (const key of VALID_METHODS) {
+      channels[key].net = roundMoney(channels[key].in - channels[key].out);
+      totalIn = roundMoney(totalIn + channels[key].in);
+      totalOut = roundMoney(totalOut + channels[key].out);
+    }
+
+    entries.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+
+    res.json({
+      fromDate,
+      toDate,
+      totals: {
+        totalIn,
+        totalOut,
+        netFlow: roundMoney(totalIn - totalOut),
+        totalReceivables: roundMoney(receivablesRow?.total || 0),
+      },
+      channels: Object.values(channels),
+      entries,
+      auditLogs,
     });
   })
 );
