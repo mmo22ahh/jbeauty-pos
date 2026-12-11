@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Calendar, Check, Clock, MapPin, MessageCircle, Phone } from 'lucide-react';
+import { Calendar, Clock, MapPin, MessageCircle, Phone } from 'lucide-react';
 import { Appointment, Lang } from '../types';
 import { formatMoney, translations } from '../i18n';
 import { api } from '../api';
@@ -75,7 +75,6 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
       .map(Number);
   }, [clinicInfo]);
 
-  // Automatically jump to the first open day if today is the clinic's off-day
   useEffect(() => {
     if (!clinicInfo) return;
     const curDow = new Date(`${date}T12:00:00`).getDay();
@@ -171,72 +170,94 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
 
   const clinicPhoneClean = String(clinicInfo?.phone || '').replace(/[^0-9]/g, '');
   const clinicWhatsapp = clinicPhoneClean.startsWith('0') ? `2${clinicPhoneClean}` : clinicPhoneClean;
+  const openHourLabel = formatHour12(`${String(clinicInfo?.open_hour ?? 12).padStart(2, '0')}:00`, lang);
+  const closeHourLabel = formatHour12(`${String(clinicInfo?.close_hour ?? 21).padStart(2, '0')}:00`, lang);
 
   return (
     <div className="booking-page">
       <div className="booking-shell">
         <div className="booking-card">
-          {/* Peony Luxury Top Accent */}
-          <div style={{ height: 6, background: '#F4C9D6' }} />
-
-          {/* Clinic Brand Header */}
-          <div style={{ padding: '22px 22px 18px', borderBottom: '1px solid #f0e4e9', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
-            <div>
-              <h1 className="wordmark" style={{ fontSize: '2.35rem', fontWeight: 700, fontStyle: 'italic', color: '#4A182B', lineHeight: 0.95 }}>
-                {clinicInfo?.name || 'jBeauty'}
-              </h1>
-              <div style={{ fontSize: '0.9rem', fontWeight: 700, color: '#4A182B', marginTop: 6 }}>
-                {isRtl ? 'د. جومانه — عيادة التجميل اللا جراحي والعناية بالبشرة' : 'Dr. Jomana — Non-Surgical Aesthetics Clinic'}
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 8, fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                {(clinicInfo?.address_ar || clinicInfo?.address_en) && (
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <MapPin size={14} />
-                    {isRtl ? clinicInfo.address_ar : clinicInfo.address_en}
-                  </span>
-                )}
-                {clinicInfo?.phone && (
-                  <span className="tabular" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <Phone size={14} />
-                    {clinicInfo.phone}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              style={{ minHeight: 36, padding: '5px 12px' }}
-              onClick={onToggleLang}
-            >
-              {isRtl ? 'EN' : 'عربي'}
+          {/* Editorial Architectural Clinic Hero Photo */}
+          <div className="booking-hero">
+            <img src="/clinic-hero.jpg" alt={clinicInfo?.name || 'jBeauty'} />
+            <div className="booking-hero-fade" />
+            <button type="button" className="booking-lang-pill" onClick={onToggleLang}>
+              {isRtl ? 'English' : 'العربية'}
             </button>
           </div>
 
+          {/* Serene Clinic Identity */}
+          <div style={{ padding: '4px 24px 20px', textAlign: 'center' }}>
+            <h1
+              className="wordmark"
+              style={{
+                fontSize: '2.7rem',
+                fontWeight: 700,
+                fontStyle: 'italic',
+                color: '#4A182B',
+                lineHeight: 0.95,
+              }}
+            >
+              {clinicInfo?.name || 'jBeauty'}
+            </h1>
+            <div style={{ fontSize: '0.94rem', fontWeight: 700, color: '#2b1820', marginTop: 8 }}>
+              {isRtl ? 'د. جومانه — التجميل اللا جراحي والعناية بالبشرة' : 'Dr. Jomana — Non-Surgical Aesthetics & Skincare'}
+            </div>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'center',
+                flexWrap: 'wrap',
+                gap: '8px 16px',
+                marginTop: 10,
+                fontSize: '0.8rem',
+                color: '#7c6a70',
+                fontWeight: 600,
+              }}
+            >
+              {(clinicInfo?.address_ar || clinicInfo?.address_en) && (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <MapPin size={14} strokeWidth={1.8} />
+                  {isRtl ? clinicInfo.address_ar : clinicInfo.address_en}
+                </span>
+              )}
+              {clinicInfo?.phone && (
+                <span className="tabular" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <Phone size={14} strokeWidth={1.8} />
+                  {clinicInfo.phone}
+                </span>
+              )}
+              <span className="tabular" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <Clock size={14} strokeWidth={1.8} />
+                {openHourLabel} — {closeHourLabel}
+              </span>
+            </div>
+          </div>
+
           {confirmed ? (
-            <div style={{ padding: '30px 24px', textAlign: 'center' }}>
+            <div className="book-step-anim" style={{ padding: '16px 24px 34px', textAlign: 'center' }}>
               <div
                 style={{
-                  width: 58,
-                  height: 58,
+                  width: 62,
+                  height: 62,
                   borderRadius: '50%',
-                  background: '#F4C9D6',
-                  color: '#4A182B',
+                  background: '#F0FDF4',
                   display: 'grid',
                   placeItems: 'center',
                   margin: '0 auto 14px',
                 }}
               >
-                <Check size={30} strokeWidth={2.5} />
+                <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#166534" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+                  <path className="book-check-path" d="M5 13l4 4L19 7" />
+                </svg>
               </div>
 
               <h2 style={{ fontSize: '1.35rem', fontWeight: 800, color: '#1f1117' }}>
-                {isRtl ? 'تم استلام حجزك بنجاح!' : 'Your Appointment is Booked!'}
+                {isRtl ? 'تم تأكيد حجزك بنجاح' : 'Your Appointment is Confirmed'}
               </h2>
-              <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)', marginTop: 6 }}>
-                {isRtl ? 'كود الحجز الخاص بك:' : 'Your booking reference:'}{' '}
-                <strong className="tabular" style={{ color: '#4A182B', fontSize: '1.05rem' }}>
+              <p style={{ fontSize: '0.88rem', color: '#7c6a70', marginTop: 6 }}>
+                {isRtl ? 'رقم الحجز:' : 'Booking Code:'}{' '}
+                <strong className="tabular" style={{ color: '#4A182B', fontSize: '1.06rem' }}>
                   {confirmed.booking_code}
                 </strong>
               </p>
@@ -246,9 +267,9 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
                   margin: '20px auto',
                   maxWidth: 420,
                   textAlign: 'start',
-                  background: '#FDF4F7',
-                  border: '1px solid #F4C9D6',
-                  borderRadius: 14,
+                  background: '#FAF7F5',
+                  border: '1px solid #EDE3DE',
+                  borderRadius: 16,
                   padding: 18,
                   display: 'grid',
                   gap: 10,
@@ -265,8 +286,8 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
                   <Clock size={16} color="#4A182B" />
                   <span className="tabular">{formatHour12(confirmed.appointment_time, lang)}</span>
                 </div>
-                <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
-                  {isRtl ? 'الطبيبة المعالجة: د. جومانه' : 'Doctor: Dr. Jomana'}
+                <div style={{ fontSize: '0.84rem', color: '#7c6a70' }}>
+                  {isRtl ? 'مع د. جومانه' : 'With Dr. Jomana'}
                 </div>
               </div>
 
@@ -281,16 +302,16 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
                     target="_blank"
                     rel="noreferrer"
                     className="btn btn-primary"
-                    style={{ textDecoration: 'none', minHeight: 48 }}
+                    style={{ textDecoration: 'none', minHeight: 50, borderRadius: 12 }}
                   >
                     <MessageCircle size={18} />
-                    {isRtl ? 'تأكيد الموعد عبر واتساب العيادة' : 'Confirm via Clinic WhatsApp'}
+                    {isRtl ? 'تأكيد عبر واتساب العيادة' : 'Confirm via Clinic WhatsApp'}
                   </a>
                 )}
                 <button
                   type="button"
                   className="btn btn-secondary"
-                  style={{ minHeight: 46 }}
+                  style={{ minHeight: 46, borderRadius: 12 }}
                   onClick={() => {
                     setConfirmed(null);
                     setStep(1);
@@ -306,7 +327,7 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
             </div>
           ) : (
             <>
-              {/* Clean 3-Step Visual Progress Bar */}
+              {/* Calm 3-Step Indicator */}
               <div className="booking-steps">
                 <button
                   type="button"
@@ -314,7 +335,7 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
                   onClick={() => setStep(1)}
                 >
                   <span className="booking-step-num">{step > 1 ? '✓' : '1'}</span>
-                  <span>{isRtl ? 'اختاري الجلسة' : 'Treatment'}</span>
+                  <span>{isRtl ? 'الجلسة' : 'Treatment'}</span>
                 </button>
                 <button
                   type="button"
@@ -322,7 +343,7 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
                   onClick={() => serviceId && setStep(2)}
                 >
                   <span className="booking-step-num">{step > 2 ? '✓' : '2'}</span>
-                  <span>{isRtl ? 'اليوم والوقت' : 'Date & Time'}</span>
+                  <span>{isRtl ? 'الموعد' : 'Date & Time'}</span>
                 </button>
                 <button
                   type="button"
@@ -330,25 +351,16 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
                   onClick={() => serviceId && time && setStep(3)}
                 >
                   <span className="booking-step-num">3</span>
-                  <span>{isRtl ? 'تأكيد الحجز' : 'Confirm'}</span>
+                  <span>{isRtl ? 'التأكيد' : 'Confirm'}</span>
                 </button>
               </div>
 
-              <div style={{ padding: '20px 22px 26px' }}>
-                {/* STEP 1: Visual Service Menu */}
+              <div style={{ padding: '22px 22px 28px' }}>
+                {/* STEP 1: Refined Editorial Treatment Menu */}
                 {step === 1 && (
-                  <div style={{ display: 'grid', gap: 14 }}>
-                    <div>
-                      <h2 style={{ fontSize: '1.12rem', fontWeight: 800, color: '#1f1117' }}>
-                        {isRtl ? 'اختاري الجلسة أو الباقة المناسبة لكِ' : 'Choose your treatment or package'}
-                      </h2>
-                      <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', marginTop: 2 }}>
-                        {isRtl ? 'اضغطي على الجلسة المطلوبة للانتقال لاختيار الموعد' : 'Tap any service to pick your preferred time'}
-                      </p>
-                    </div>
-
+                  <div key="step-1" className="book-step-anim" style={{ display: 'grid', gap: 16 }}>
                     {categories.length > 1 && (
-                      <div className="pills">
+                      <div className="pills" style={{ justifyContent: 'center' }}>
                         <button
                           type="button"
                           className={`pill ${selectedCategory === 'all' ? 'active' : ''}`}
@@ -369,19 +381,22 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
                       </div>
                     )}
 
-                    <div style={{ display: 'grid', gap: 10 }}>
+                    <div style={{ display: 'grid', gap: 4 }}>
                       {filteredServices.map((s) => (
                         <button
                           key={s.id}
                           type="button"
-                          className={`booking-service-card ${serviceId === String(s.id) ? 'selected' : ''}`}
+                          className={`booking-menu-row ${serviceId === String(s.id) ? 'selected' : ''}`}
                           onClick={() => {
                             setServiceId(String(s.id));
                             setStep(2);
                           }}
                         >
                           <div>
-                            <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', fontWeight: 700, marginBottom: 2 }}>
+                            <div style={{ fontSize: '0.96rem', fontWeight: 800, color: '#201218' }}>
+                              {isRtl ? s.name_ar : s.name_en}
+                            </div>
+                            <div style={{ fontSize: '0.78rem', color: '#867278', fontWeight: 600, marginTop: 3 }}>
                               {isRtl ? s.category_ar : s.category_en}
                               {s.sessions_count > 1
                                 ? ` • ${s.sessions_count} ${isRtl ? 'جلسات' : 'sessions'}`
@@ -389,15 +404,12 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
                                   ? ` • ${s.duration_min} ${isRtl ? 'دقيقة' : 'min'}`
                                   : ''}
                             </div>
-                            <div style={{ fontSize: '0.98rem', fontWeight: 800, color: '#1f1117' }}>
-                              {isRtl ? s.name_ar : s.name_en}
-                            </div>
                           </div>
                           <div style={{ textAlign: 'end', flexShrink: 0 }}>
-                            <div className="tabular" style={{ fontSize: '1.05rem', fontWeight: 800, color: '#4A182B' }}>
+                            <div className="tabular" style={{ fontSize: '1.02rem', fontWeight: 800, color: '#4A182B' }}>
                               {formatMoney(s.price, lang)}
                             </div>
-                            <div style={{ fontSize: '0.76rem', color: '#4A182B', fontWeight: 700, marginTop: 2 }}>
+                            <div style={{ fontSize: '0.74rem', color: '#867278', fontWeight: 700, marginTop: 2 }}>
                               {isRtl ? 'اختيار ←' : 'Select →'}
                             </div>
                           </div>
@@ -405,16 +417,16 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
                       ))}
                       {!loadingInfo && filteredServices.length === 0 && (
                         <div style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>
-                          {isRtl ? 'لا توجد خدمات متاحة حالياً.' : 'No treatments available right now.'}
+                          {isRtl ? 'لا توجد جلسات متاحة حالياً.' : 'No treatments available right now.'}
                         </div>
                       )}
                     </div>
                   </div>
                 )}
 
-                {/* STEP 2: Visual 14-Day Strip + Live Time Slots */}
+                {/* STEP 2: Smooth 14-Day Strip + Live Time Slots */}
                 {step === 2 && (
-                  <div className="booking-step-body">
+                  <div key="step-2" className="booking-step-body book-step-anim">
                     {selectedService && (
                       <div
                         style={{
@@ -422,17 +434,17 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
                           justifyContent: 'space-between',
                           alignItems: 'center',
                           gap: 10,
-                          padding: '11px 14px',
-                          background: '#FDF4F7',
-                          border: '1px solid #F4C9D6',
-                          borderRadius: 12,
+                          padding: '12px 15px',
+                          background: '#FAF7F5',
+                          border: '1px solid #EDE3DE',
+                          borderRadius: 14,
                         }}
                       >
                         <div>
-                          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 700 }}>
+                          <div style={{ fontSize: '0.74rem', color: '#867278', fontWeight: 700 }}>
                             {isRtl ? 'الجلسة المختارة' : 'Selected Treatment'}
                           </div>
-                          <div style={{ fontWeight: 800, color: '#4A182B' }}>
+                          <div style={{ fontWeight: 800, color: '#4A182B', marginTop: 2 }}>
                             {isRtl ? selectedService.name_ar : selectedService.name_en} —{' '}
                             <span className="tabular">{formatMoney(selectedService.price, lang)}</span>
                           </div>
@@ -443,10 +455,9 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
                       </div>
                     )}
 
-                    {/* 14-Day Visual Horizontal Strip */}
                     <div>
-                      <div style={{ fontSize: '0.94rem', fontWeight: 800, marginBottom: 10 }}>
-                        {isRtl ? 'اختاري اليوم المناسب:' : 'Select a day:'}
+                      <div style={{ fontSize: '0.92rem', fontWeight: 800, marginBottom: 10, color: '#201218' }}>
+                        {isRtl ? 'اختاري اليوم المناسب' : 'Choose a Day'}
                       </div>
                       <div className="day-strip">
                         {next14Days.map((d) => {
@@ -465,7 +476,7 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
                             >
                               <span style={{ fontSize: '0.74rem', opacity: isActive ? 0.9 : 0.7, fontWeight: 700 }}>{weekday}</span>
                               <span className="tabular" style={{ fontSize: '1.22rem', fontWeight: 800 }}>{dayNum}</span>
-                              <span style={{ fontSize: '0.72rem', opacity: isActive ? 0.9 : 0.75, fontWeight: 700 }}>
+                              <span style={{ fontSize: '0.72rem', opacity: isActive ? 0.9 : 0.72, fontWeight: 700 }}>
                                 {isClosed ? (isRtl ? 'إجازة' : 'Off') : month}
                               </span>
                             </button>
@@ -474,14 +485,13 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
                       </div>
                     </div>
 
-                    {/* Visual Time Slot Grid */}
                     <div>
-                      <div style={{ fontSize: '0.94rem', fontWeight: 800, marginBottom: 10 }}>
-                        {isRtl ? `المواعيد المتاحة ليوم ${formatDayNice(date)}:` : `Available times for ${formatDayNice(date)}:`}
+                      <div style={{ fontSize: '0.92rem', fontWeight: 800, marginBottom: 10, color: '#201218' }}>
+                        {isRtl ? `المواعيد المتاحة — ${formatDayNice(date)}` : `Available Times — ${formatDayNice(date)}`}
                       </div>
                       {isSelectedDayClosed ? (
-                        <div style={{ padding: 16, borderRadius: 12, background: 'var(--amber-soft)', color: 'var(--amber)', fontWeight: 700, textAlign: 'center' }}>
-                          {isRtl ? 'العيادة إجازة في هذا اليوم — اختاري يوماً آخر بالأعلى' : 'Clinic is closed on this day — please pick another day above'}
+                        <div style={{ padding: 16, borderRadius: 14, background: 'var(--amber-soft)', color: 'var(--amber)', fontWeight: 700, textAlign: 'center' }}>
+                          {isRtl ? 'العيادة إجازة في هذا اليوم — اختاري يوماً آخر' : 'Clinic is closed on this day'}
                         </div>
                       ) : (
                         <div className="time-grid">
@@ -501,31 +511,31 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
                     </div>
 
                     <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
-                      <button type="button" className="btn btn-secondary" onClick={() => setStep(1)}>
+                      <button type="button" className="btn btn-secondary" style={{ borderRadius: 12 }} onClick={() => setStep(1)}>
                         {isRtl ? 'رجوع' : 'Back'}
                       </button>
                       <button
                         type="button"
                         className="btn btn-primary"
-                        style={{ flex: 1, minHeight: 50, fontSize: '1rem' }}
+                        style={{ flex: 1, minHeight: 50, fontSize: '0.98rem', borderRadius: 12 }}
                         disabled={!time || isSelectedDayClosed}
                         onClick={() => setStep(3)}
                       >
-                        {isRtl ? 'التالي: إدخال بياناتك ←' : 'Continue to Details →'}
+                        {isRtl ? 'التالي ←' : 'Continue →'}
                       </button>
                     </div>
                   </div>
                 )}
 
-                {/* STEP 3: Summary + Simple 2-Field Form */}
+                {/* STEP 3: Summary + Clean 2-Field Form */}
                 {step === 3 && (
-                  <form className="form-grid" onSubmit={handleSubmit}>
+                  <form key="step-3" className="form-grid book-step-anim" onSubmit={handleSubmit}>
                     <div
                       style={{
-                        background: '#FDF4F7',
-                        border: '1px solid #F4C9D6',
-                        borderRadius: 12,
-                        padding: '14px 16px',
+                        background: '#FAF7F5',
+                        border: '1px solid #EDE3DE',
+                        borderRadius: 14,
+                        padding: '15px 16px',
                         display: 'grid',
                         gap: 6,
                       }}
@@ -538,16 +548,17 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
                           {selectedService ? formatMoney(selectedService.price, lang) : ''}
                         </strong>
                       </div>
-                      <div style={{ fontSize: '0.86rem', color: 'var(--text-muted)', fontWeight: 700 }}>
+                      <div style={{ fontSize: '0.86rem', color: '#7c6a70', fontWeight: 700 }}>
                         {formatDayNice(date)} • <span className="tabular">{formatHour12(time, lang)}</span> •{' '}
                         {isRtl ? 'د. جومانه' : 'Dr. Jomana'}
                       </div>
                     </div>
 
                     <div>
-                      <label className="form-label">{isRtl ? 'الاسم بالكامل' : 'Full Name'}</label>
+                      <label className="form-label">{isRtl ? 'الاسم الكامل' : 'Full Name'}</label>
                       <input
                         className="input"
+                        style={{ borderRadius: 12 }}
                         required
                         autoFocus
                         value={name}
@@ -561,6 +572,7 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
                       <input
                         type="tel"
                         className="input tabular"
+                        style={{ borderRadius: 12 }}
                         required
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
@@ -569,28 +581,29 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
                     </div>
 
                     <div>
-                      <label className="form-label">{isRtl ? 'ملاحظة للعيادة (اختياري)' : 'Note for Clinic (Optional)'}</label>
+                      <label className="form-label">{isRtl ? 'ملاحظة (اختياري)' : 'Note (Optional)'}</label>
                       <input
                         className="input"
+                        style={{ borderRadius: 12 }}
                         value={notes}
                         onChange={(e) => setNotes(e.target.value)}
-                        placeholder={isRtl ? 'أي استفسار أو ملاحظة قبل الجلسة...' : 'Any notes before your visit...'}
+                        placeholder={isRtl ? 'أي ملاحظة قبل الزيارة...' : 'Any note before your visit...'}
                       />
                     </div>
 
                     {error && <div style={{ color: 'var(--rose)', fontSize: '0.86rem', fontWeight: 800 }}>{error}</div>}
 
                     <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
-                      <button type="button" className="btn btn-secondary" onClick={() => setStep(2)}>
+                      <button type="button" className="btn btn-secondary" style={{ borderRadius: 12 }} onClick={() => setStep(2)}>
                         {isRtl ? 'رجوع' : 'Back'}
                       </button>
                       <button
                         type="submit"
                         className="btn btn-primary"
-                        style={{ flex: 1, minHeight: 52, fontSize: '1.02rem' }}
+                        style={{ flex: 1, minHeight: 52, fontSize: '1rem', borderRadius: 12 }}
                         disabled={submitting}
                       >
-                        {submitting ? t.processing : isRtl ? 'تأكيد الحجز الآن' : 'Confirm Booking Now'}
+                        {submitting ? t.processing : isRtl ? 'تأكيد الحجز' : 'Confirm Booking'}
                       </button>
                     </div>
                   </form>
