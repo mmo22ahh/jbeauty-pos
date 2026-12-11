@@ -7,7 +7,6 @@ import {
   Settings,
   Lock,
   Download,
-  CloudUpload,
 } from 'lucide-react';
 import { ClinicSettings, Lang, Shift, UserRole } from '../types';
 import { translations } from '../i18n';
@@ -40,11 +39,9 @@ export function Sidebar({
   onToggleLang,
   shift,
   settings,
-  storageMode,
   role,
   onOpenPinModal,
   onLockScreen,
-  onOpenSync,
   canInstallPwa,
   onInstallPwa,
   lowStockCount,
@@ -53,7 +50,6 @@ export function Sidebar({
 }: SidebarProps) {
   const t = translations[lang];
   const brandName = settings?.clinic_name || 'jBeauty';
-  const isGithubOk = String(settings?.last_backup_status || '').startsWith('github-ok');
 
   const items: { key: PageKey; label: string; shortLabel: string; icon: any; badge?: number; adminOnly?: boolean }[] = [
     { key: 'pos', label: lang === 'ar' ? 'الكاشير' : 'Cashier', shortLabel: lang === 'ar' ? 'الكاشير' : 'POS', icon: ShoppingBag },
@@ -73,19 +69,19 @@ export function Sidebar({
     },
     {
       key: 'clients',
-      label: lang === 'ar' ? 'العملاء والباقات' : 'Clients & Packages',
+      label: lang === 'ar' ? 'العملاء' : 'Clients',
       shortLabel: lang === 'ar' ? 'العملاء' : 'Clients',
       icon: Users,
     },
     {
       key: 'shifts',
-      label: lang === 'ar' ? 'الخزنة والجرد' : 'Treasury & Audit',
-      shortLabel: lang === 'ar' ? 'الخزنة' : 'Cash',
+      label: lang === 'ar' ? 'الحسابات والخزنة' : 'Accounting',
+      shortLabel: lang === 'ar' ? 'الحسابات' : 'Cash',
       icon: Wallet,
     },
     {
       key: 'settings',
-      label: lang === 'ar' ? 'الإدارة والنسخ' : 'Admin & Backup',
+      label: lang === 'ar' ? 'الإدارة' : 'Settings',
       shortLabel: lang === 'ar' ? 'الإدارة' : 'Admin',
       icon: Settings,
       badge: lowStockCount,
@@ -94,11 +90,11 @@ export function Sidebar({
   ];
 
   const visibleItems = items.filter((it) => !it.adminOnly || role === 'admin');
-  const mobileBottomItems = items.slice(0, 5); // 5 big clear thumb-friendly bottom tabs
+  const mobileBottomItems = items.slice(0, 5);
 
   return (
     <>
-      {/* Desktop & Tablet Sidebar */}
+      {/* Quiet, Refined Desktop & Tablet Sidebar */}
       <aside className="sidebar">
         <div className="brand">
           <h1>{brandName}</h1>
@@ -114,7 +110,7 @@ export function Sidebar({
                 className={`nav-item ${activePage === item.key ? 'active' : ''}`}
                 onClick={() => onNavigate(item.key)}
               >
-                <Icon size={18} strokeWidth={1.8} />
+                <Icon size={18} strokeWidth={1.7} />
                 <span>{item.label}</span>
                 {item.badge ? <span className="nav-badge tabular">{item.badge}</span> : null}
               </button>
@@ -123,59 +119,44 @@ export function Sidebar({
         </nav>
 
         <div className="sidebar-footer">
-          <div className={`shift-pill ${shift ? 'open' : 'closed'}`}>
-            <span className="shift-dot" />
-            <span>{shift ? t.shiftOpen : t.shiftClosed}</span>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '4px 6px' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.78rem', fontWeight: 700, color: shift ? 'var(--emerald)' : 'var(--rose)' }}>
+              <span className="shift-dot" />
+              {shift ? t.shiftOpen : t.shiftClosed}
+            </span>
+            <button
+              type="button"
+              onClick={onLockScreen}
+              title={lang === 'ar' ? 'قفل الشاشة' : 'Lock'}
+              style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 4 }}
+            >
+              <Lock size={15} />
+            </button>
           </div>
 
-          {role === 'admin' && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '2px 6px', fontSize: '0.78rem' }}>
             <button
-              className="sidebar-btn"
-              onClick={onOpenSync}
-              style={{
-                justifyContent: 'space-between',
-                fontSize: '0.78rem',
-                borderColor: storageMode === 'turso' || isGithubOk ? '#bbf7d0' : undefined,
-                background: storageMode === 'turso' || isGithubOk ? '#f0fdf4' : undefined,
-                color: storageMode === 'turso' || isGithubOk ? '#166534' : undefined,
-              }}
+              type="button"
+              onClick={onOpenPinModal}
+              style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontFamily: 'inherit', fontWeight: 700, cursor: 'pointer' }}
             >
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                <CloudUpload size={14} strokeWidth={1.8} />
-                <span>
-                  {storageMode === 'turso'
-                    ? lang === 'ar'
-                      ? 'سيرفر دائم • متزامن'
-                      : 'Cloud Synced'
-                    : lang === 'ar'
-                      ? 'لوكال • GitHub'
-                      : 'Local • GitHub'}
-                </span>
-              </span>
-              <span style={{ fontWeight: 800 }}>✓</span>
+              {role === 'admin' ? (lang === 'ar' ? 'تبديل: أدمن' : 'Role: Admin') : lang === 'ar' ? 'تبديل: كاشير' : 'Role: Cashier'}
             </button>
-          )}
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-            <button className="sidebar-btn" onClick={onOpenPinModal}>
-              {role === 'admin' ? (lang === 'ar' ? 'أدمن' : 'Admin') : lang === 'ar' ? 'كاشير' : 'Cashier'}
-            </button>
-            <button className="sidebar-btn" onClick={onLockScreen} title={lang === 'ar' ? 'قفل الشاشة' : 'Lock'}>
-              <Lock size={14} strokeWidth={1.8} />
-              <span>{lang === 'ar' ? 'قفل' : 'Lock'}</span>
+            <button
+              type="button"
+              onClick={onToggleLang}
+              style={{ background: 'none', border: 'none', color: 'var(--accent)', fontFamily: 'inherit', fontWeight: 700, cursor: 'pointer' }}
+            >
+              {lang === 'ar' ? 'EN' : 'عربي'}
             </button>
           </div>
 
           {canInstallPwa && (
-            <button className="btn btn-primary btn-sm" onClick={onInstallPwa}>
-              <Download size={14} />
+            <button className="btn btn-secondary btn-sm" onClick={onInstallPwa}>
+              <Download size={13} />
               <span>{t.installApp}</span>
             </button>
           )}
-
-          <button className="sidebar-btn" onClick={onToggleLang}>
-            {lang === 'ar' ? 'English' : 'العربية'}
-          </button>
         </div>
       </aside>
 
@@ -187,12 +168,11 @@ export function Sidebar({
           </span>
           <span
             style={{
-              width: 8,
-              height: 8,
+              width: 7,
+              height: 7,
               borderRadius: '50%',
               background: shift ? '#166534' : '#9f1239',
             }}
-            title={shift ? t.shiftOpen : t.shiftClosed}
           />
         </div>
 
@@ -201,34 +181,25 @@ export function Sidebar({
             <button
               type="button"
               className={`btn btn-sm ${activePage === 'settings' ? 'btn-primary' : 'btn-secondary'}`}
-              style={{ minHeight: 36, padding: '5px 10px' }}
+              style={{ minHeight: 34, padding: '4px 10px' }}
               onClick={() => onNavigate('settings')}
             >
-              <Settings size={15} />
+              <Settings size={14} />
               <span>{lang === 'ar' ? 'الإدارة' : 'Admin'}</span>
             </button>
           )}
           <button
             type="button"
             className="btn btn-secondary btn-sm"
-            style={{ minHeight: 36, padding: '5px 9px' }}
+            style={{ minHeight: 34, padding: '4px 8px' }}
             onClick={onLockScreen}
-            title={lang === 'ar' ? 'قفل' : 'Lock'}
           >
-            <Lock size={15} />
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            style={{ minHeight: 36, padding: '5px 9px' }}
-            onClick={onToggleLang}
-          >
-            {lang === 'ar' ? 'EN' : 'عربي'}
+            <Lock size={14} />
           </button>
         </div>
       </header>
 
-      {/* Mobile Native-Style Bottom Navigation Bar (<= 768px) */}
+      {/* Mobile Native Bottom Tab Bar (<= 768px) */}
       <nav className="mobile-bottom-nav">
         {mobileBottomItems.map((item) => {
           const Icon = item.icon;
@@ -240,7 +211,7 @@ export function Sidebar({
               className={`mobile-nav-btn ${active ? 'active' : ''}`}
               onClick={() => onNavigate(item.key)}
             >
-              <Icon size={20} strokeWidth={active ? 2.2 : 1.75} />
+              <Icon size={20} strokeWidth={active ? 2.1 : 1.7} />
               <span>{item.shortLabel}</span>
               {item.badge ? <span className="mobile-nav-badge tabular">{item.badge}</span> : null}
             </button>

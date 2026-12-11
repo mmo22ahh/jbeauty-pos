@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowDownLeft, ArrowUpRight, History, Receipt } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Calendar, History, Receipt } from 'lucide-react';
 import { Invoice, Lang } from '../types';
 import { formatMoney } from '../i18n';
 import { api } from '../api';
@@ -10,46 +10,43 @@ interface LedgerPageProps {
 }
 
 const METHOD_NAMES: Record<Lang, Record<string, string>> = {
-  ar: { cash: 'كاش (الدرج)', visa: 'فيزا', instapay: 'إنستا باي', wallet: 'فودافون كاش' },
-  en: { cash: 'Cash Drawer', visa: 'Visa', instapay: 'InstaPay', wallet: 'Vodafone Cash' },
+  ar: { cash: 'كاش', visa: 'فيزا', instapay: 'إنستا باي', wallet: 'فودافون كاش' },
+  en: { cash: 'Cash', visa: 'Visa', instapay: 'InstaPay', wallet: 'Vodafone Cash' },
 };
 
 export function LedgerPage({ lang, onViewInvoice }: LedgerPageProps) {
   const isRtl = lang === 'ar';
   const today = new Date().toISOString().slice(0, 10);
+  const [preset, setPresetState] = useState<'today' | 'week' | 'month' | 'custom'>('today');
   const [fromDate, setFromDate] = useState(today);
   const [toDate, setToDate] = useState(today);
   const [dirFilter, setDirFilter] = useState<'all' | 'in' | 'out'>('all');
   const [methodFilter, setMethodFilter] = useState<'all' | 'cash' | 'visa' | 'instapay' | 'wallet'>('all');
+  const [showAudit, setShowAudit] = useState(false);
   const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
 
   const load = async (f = fromDate, t = toDate) => {
-    setLoading(true);
-    try {
-      setData(await api.getLedger(f, t));
-    } finally {
-      setLoading(false);
-    }
+    setData(await api.getLedger(f, t));
   };
 
   useEffect(() => {
     load(fromDate, toDate);
   }, [fromDate, toDate]);
 
-  const setPreset = (daysBack: number | 'month' | 'year') => {
+  const selectPreset = (p: 'today' | 'week' | 'month' | 'custom') => {
+    setPresetState(p);
     const now = new Date();
     const end = now.toISOString().slice(0, 10);
-    if (daysBack === 'month') {
+    if (p === 'today') {
+      setFromDate(end);
+      setToDate(end);
+    } else if (p === 'week') {
+      const s = new Date(now);
+      s.setDate(s.getDate() - 6);
+      setFromDate(s.toISOString().slice(0, 10));
+      setToDate(end);
+    } else if (p === 'month') {
       setFromDate(`${end.slice(0, 7)}-01`);
-      setToDate(end);
-    } else if (daysBack === 'year') {
-      setFromDate(`${end.slice(0, 4)}-01-01`);
-      setToDate(end);
-    } else {
-      const start = new Date(now);
-      start.setDate(start.getDate() - daysBack);
-      setFromDate(start.toISOString().slice(0, 10));
       setToDate(end);
     }
   };
@@ -68,119 +65,106 @@ export function LedgerPage({ lang, onViewInvoice }: LedgerPageProps) {
   const mNames = METHOD_NAMES[lang];
 
   return (
-    <div style={{ display: 'grid', gap: 16 }}>
-      <div className="page-header">
-        <div>
-          <h2>{isRtl ? 'كشف الحساب الشامل (الرايح والجاي)' : 'Complete Cash-Flow Ledger & Audit Trail'}</h2>
-          <p>
-            {isRtl
-              ? 'حساب كل جنيه دخل وخرج في العيادة مقسّم على (كاش، فيزا، إنستا باي، فودافون كاش) مع سجل كامل لتعديلات الفواتير'
-              : 'Every EGP in and out reconciled across Cash, Visa, InstaPay, and Vodafone Cash plus full invoice edit history'}
-          </p>
-        </div>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-          <button className="btn btn-secondary btn-sm" onClick={() => setPreset(0)}>
-            {isRtl ? 'اليوم' : 'Today'}
-          </button>
-          <button className="btn btn-secondary btn-sm" onClick={() => setPreset(6)}>
-            {isRtl ? 'آخر 7 أيام' : 'Last 7 Days'}
-          </button>
-          <button className="btn btn-secondary btn-sm" onClick={() => setPreset('month')}>
-            {isRtl ? 'هذا الشهر' : 'This Month'}
-          </button>
-          <button className="btn btn-secondary btn-sm" onClick={() => setPreset('year')}>
-            {isRtl ? 'السنة كلها' : 'Full Year'}
-          </button>
-          <input type="date" className="input tabular" style={{ width: 140 }} value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
-          <span style={{ color: 'var(--text-muted)' }}>→</span>
-          <input type="date" className="input tabular" style={{ width: 140 }} value={toDate} onChange={(e) => setToDate(e.target.value)} />
+    <div style={{ display: 'grid', gap: 18 }}>
+      <div className="page-header" style={{ marginBottom: 0 }}>
+        <h2>{isRtl ? 'كشف الحساب' : 'Cash Flow'}</h2>
+        <div className="pills">
+          {(
+            [
+              ['today', isRtl ? 'اليوم' : 'Today'],
+              ['week', isRtl ? 'الأسبوع' : 'Week'],
+              ['month', isRtl ? 'الشهر' : 'Month'],
+              ['custom', isRtl ? 'فترة محددة' : 'Custom'],
+            ] as const
+          ).map(([k, lbl]) => (
+            <button key={k} className={`pill ${preset === k ? 'active' : ''}`} onClick={() => selectPreset(k)}>
+              {k === 'custom' && <Calendar size={13} style={{ marginInlineEnd: 4, verticalAlign: -2 }} />}
+              {lbl}
+            </button>
+          ))}
         </div>
       </div>
 
+      {preset === 'custom' && (
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <input type="date" className="input tabular" style={{ width: 160 }} value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+          <span style={{ color: 'var(--text-muted)' }}>→</span>
+          <input type="date" className="input tabular" style={{ width: 160 }} value={toDate} onChange={(e) => setToDate(e.target.value)} />
+        </div>
+      )}
+
       {data && (
         <>
-          {/* Grand Totals */}
-          <div className="stats-grid">
+          {/* 3 Calm Clean Numbers */}
+          <div className="stats-grid" style={{ marginBottom: 0 }}>
             <div className="stat-card">
-              <span className="stat-label">{isRtl ? 'إجمالي الداخل (الجاي)' : 'Total Inflow'}</span>
-              <span className="stat-value tabular" style={{ color: 'var(--emerald)' }}>
-                + {formatMoney(data.totals?.totalIn || 0, lang)}
+              <span className="stat-label">{isRtl ? 'الداخل' : 'Inflow'}</span>
+              <span className="stat-value tabular" style={{ color: (data.totals?.totalIn || 0) > 0 ? 'var(--emerald)' : 'var(--text)' }}>
+                {formatMoney(data.totals?.totalIn || 0, lang)}
               </span>
             </div>
             <div className="stat-card">
-              <span className="stat-label">{isRtl ? 'إجمالي الخارج (الرايح)' : 'Total Outflow'}</span>
-              <span className="stat-value tabular" style={{ color: 'var(--rose)' }}>
-                - {formatMoney(data.totals?.totalOut || 0, lang)}
+              <span className="stat-label">{isRtl ? 'الخارج' : 'Outflow'}</span>
+              <span className="stat-value tabular" style={{ color: (data.totals?.totalOut || 0) > 0 ? 'var(--rose)' : 'var(--text)' }}>
+                {formatMoney(data.totals?.totalOut || 0, lang)}
               </span>
             </div>
-            <div className="stat-card" style={{ borderColor: '#4A182B', background: 'var(--brand-soft)' }}>
-              <span className="stat-label">{isRtl ? 'صافي الحساب (الداخل − الخارج)' : 'Net Cash Flow'}</span>
+            <div className="stat-card" style={{ background: 'var(--peony-soft)', borderColor: 'var(--peony)' }}>
+              <span className="stat-label">{isRtl ? 'الصافي' : 'Net'}</span>
               <span className="stat-value tabular" style={{ color: '#4A182B' }}>
                 {formatMoney(data.totals?.netFlow || 0, lang)}
               </span>
             </div>
-            <div className="stat-card">
-              <span className="stat-label">{isRtl ? 'إجمالي المتبقي عند العملاء' : 'Total Client Receivables'}</span>
-              <span className="stat-value tabular" style={{ color: (data.totals?.totalReceivables || 0) > 0 ? 'var(--rose)' : undefined }}>
-                {formatMoney(data.totals?.totalReceivables || 0, lang)}
-              </span>
-            </div>
           </div>
 
-          {/* Per-Channel Reconciliation Table */}
+          {/* Clean Per-Channel Table */}
           <div className="card">
-            <h3 style={{ fontSize: '0.96rem', fontWeight: 800, marginBottom: 12 }}>
-              {isRtl ? 'تصفية الحساب حسب وسيلة الدفع' : 'Reconciliation by Payment Channel'}
+            <h3 style={{ fontSize: '0.96rem', fontWeight: 800, marginBottom: 14 }}>
+              {isRtl ? 'تفصيل حسب وسيلة الدفع' : 'By Payment Method'}
             </h3>
             <div className="table-wrap">
               <table>
                 <thead>
                   <tr>
-                    <th>{isRtl ? 'الوسيلة' : 'Channel'}</th>
-                    <th>{isRtl ? 'الداخل (+)' : 'Inflow (+)'}</th>
-                    <th>{isRtl ? 'الخارج (مصروفات / مرتجع / سحب)' : 'Outflow (Expenses / Refunds / Withdrawals)'}</th>
-                    <th>{isRtl ? 'الصافي الفعلي' : 'Exact Net'}</th>
+                    <th>{isRtl ? 'الوسيلة' : 'Method'}</th>
+                    <th>{isRtl ? 'الداخل' : 'In'}</th>
+                    <th>{isRtl ? 'الخارج' : 'Out'}</th>
+                    <th>{isRtl ? 'الصافي' : 'Net'}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {(data.channels || []).map((ch: any) => (
                     <tr key={ch.method}>
-                      <td style={{ fontWeight: 800 }}>{mNames[ch.method] || ch.method}</td>
-                      <td className="tabular" style={{ color: 'var(--emerald)', fontWeight: 700 }}>
-                        + {formatMoney(ch.in, lang)}
+                      <td style={{ fontWeight: 700 }}>{mNames[ch.method] || ch.method}</td>
+                      <td className="tabular" style={{ color: ch.in > 0 ? 'var(--emerald)' : 'var(--text-muted)', fontWeight: 700 }}>
+                        {formatMoney(ch.in, lang)}
                       </td>
                       <td className="tabular" style={{ color: ch.out > 0 ? 'var(--rose)' : 'var(--text-muted)', fontWeight: 700 }}>
-                        {ch.out > 0 ? `- ${formatMoney(ch.out, lang)}` : '0'}
+                        {formatMoney(ch.out, lang)}
                       </td>
                       <td className="tabular" style={{ fontWeight: 800, color: '#4A182B' }}>
                         {formatMoney(ch.net, lang)}
                       </td>
                     </tr>
                   ))}
-                  <tr style={{ background: '#FAF6F8', fontWeight: 800 }}>
-                    <td>{isRtl ? 'الإجمالي الكلي' : 'Grand Total'}</td>
-                    <td className="tabular" style={{ color: 'var(--emerald)' }}>+ {formatMoney(data.totals?.totalIn || 0, lang)}</td>
-                    <td className="tabular" style={{ color: 'var(--rose)' }}>- {formatMoney(data.totals?.totalOut || 0, lang)}</td>
-                    <td className="tabular" style={{ color: '#4A182B' }}>{formatMoney(data.totals?.netFlow || 0, lang)}</td>
-                  </tr>
                 </tbody>
               </table>
             </div>
           </div>
 
-          {/* Unified Cash Flow Timeline */}
+          {/* Movements List */}
           <div className="card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
               <h3 style={{ fontSize: '0.96rem', fontWeight: 800 }}>
-                {isRtl ? `سجل الحركات التفصيلي (${filteredEntries.length})` : `Detailed Movements (${filteredEntries.length})`}
+                {isRtl ? 'سجل الحركات' : 'Transactions'}
               </h3>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                 <div className="pills">
                   {(
                     [
                       ['all', isRtl ? 'الكل' : 'All'],
-                      ['in', isRtl ? 'الداخل فقط' : 'Inflow'],
-                      ['out', isRtl ? 'الخارج فقط' : 'Outflow'],
+                      ['in', isRtl ? 'داخل' : 'In'],
+                      ['out', isRtl ? 'خارج' : 'Out'],
                     ] as const
                   ).map(([k, lbl]) => (
                     <button key={k} className={`pill ${dirFilter === k ? 'active' : ''}`} onClick={() => setDirFilter(k)}>
@@ -188,8 +172,8 @@ export function LedgerPage({ lang, onViewInvoice }: LedgerPageProps) {
                     </button>
                   ))}
                 </div>
-                <select className="select" value={methodFilter} onChange={(e) => setMethodFilter(e.target.value as any)}>
-                  <option value="all">{isRtl ? 'كل طرق الدفع' : 'All Methods'}</option>
+                <select className="select" style={{ width: 'auto', minWidth: 130 }} value={methodFilter} onChange={(e) => setMethodFilter(e.target.value as any)}>
+                  <option value="all">{isRtl ? 'كل الوسائل' : 'All Methods'}</option>
                   <option value="cash">{mNames.cash}</option>
                   <option value="visa">{mNames.visa}</option>
                   <option value="instapay">{mNames.instapay}</option>
@@ -198,108 +182,89 @@ export function LedgerPage({ lang, onViewInvoice }: LedgerPageProps) {
               </div>
             </div>
 
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>{isRtl ? 'الحركة' : 'Type'}</th>
-                    <th>{isRtl ? 'البيان' : 'Details'}</th>
-                    <th>{isRtl ? 'الوسيلة' : 'Method'}</th>
-                    <th>{isRtl ? 'التاريخ والوقت' : 'Date & Time'}</th>
-                    <th>{isRtl ? 'المبلغ' : 'Amount'}</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredEntries.length === 0 ? (
+            {filteredEntries.length === 0 ? (
+              <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '26px 12px', fontSize: '0.88rem' }}>
+                {isRtl ? 'لا توجد حركات في هذه الفترة.' : 'No movements in this period.'}
+              </div>
+            ) : (
+              <div className="table-wrap">
+                <table>
+                  <thead>
                     <tr>
-                      <td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 24 }}>
-                        {isRtl ? 'لا توجد حركات مالية في هذه الفترة.' : 'No financial movements in this period.'}
-                      </td>
+                      <th>{isRtl ? 'البيان' : 'Details'}</th>
+                      <th>{isRtl ? 'الوسيلة' : 'Method'}</th>
+                      <th>{isRtl ? 'المبلغ' : 'Amount'}</th>
+                      <th></th>
                     </tr>
-                  ) : (
-                    filteredEntries.map((row: any) => (
+                  </thead>
+                  <tbody>
+                    {filteredEntries.map((row: any) => (
                       <tr key={row.id}>
                         <td>
-                          <span className={`badge ${row.direction === 'in' ? 'badge-paid' : 'badge-unpaid'}`}>
-                            {row.direction === 'in' ? <ArrowDownLeft size={12} /> : <ArrowUpRight size={12} />}
-                            {row.direction === 'in' ? (isRtl ? 'داخل' : 'In') : isRtl ? 'خارج' : 'Out'}
-                          </span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontWeight: 700 }}>
+                            {row.direction === 'in' ? (
+                              <ArrowDownLeft size={15} color="var(--emerald)" />
+                            ) : (
+                              <ArrowUpRight size={15} color="var(--rose)" />
+                            )}
+                            <span>{isRtl ? row.title_ar : row.title_en}</span>
+                          </div>
+                          <div className="tabular" style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 2 }}>
+                            {row.created_at}
+                          </div>
                         </td>
-                        <td>
-                          <div style={{ fontWeight: 700 }}>{isRtl ? row.title_ar : row.title_en}</div>
-                          {row.note && <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>{row.note}</div>}
+                        <td style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-muted)' }}>
+                          {mNames[row.method] || row.method}
                         </td>
-                        <td style={{ fontSize: '0.84rem', fontWeight: 600 }}>{mNames[row.method] || row.method}</td>
-                        <td className="tabular" style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                          {row.created_at}
-                        </td>
-                        <td
-                          className="tabular"
-                          style={{ fontWeight: 800, color: row.direction === 'in' ? 'var(--emerald)' : 'var(--rose)' }}
-                        >
+                        <td className="tabular" style={{ fontWeight: 800, color: row.direction === 'in' ? 'var(--emerald)' : 'var(--rose)' }}>
                           {row.direction === 'in' ? '+' : '-'} {formatMoney(row.amount, lang)}
                         </td>
                         <td style={{ textAlign: 'end' }}>
                           {row.invoice_id && (
-                            <button
-                              className="btn btn-secondary btn-sm"
-                              onClick={() => openInvoice(row.invoice_id)}
-                              title={isRtl ? 'عرض / تعديل الفاتورة' : 'View / Edit Invoice'}
-                            >
+                            <button className="btn btn-secondary btn-sm" onClick={() => openInvoice(row.invoice_id)}>
                               <Receipt size={13} />
                             </button>
                           )}
                         </td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
 
-          {/* Audit Trail of Invoice Edits, Refunds & Adjustments */}
-          <div className="card">
-            <h3 style={{ fontSize: '0.96rem', fontWeight: 800, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 7 }}>
-              <History size={16} color="#4A182B" />
-              {isRtl ? 'سجل الرقابة وتعديلات الفواتير (Audit Log)' : 'Accounting Audit Log'}
-            </h3>
-            {(data.auditLogs || []).length === 0 ? (
-              <div style={{ color: 'var(--text-muted)', fontSize: '0.84rem' }}>
-                {isRtl ? 'لا توجد تعديلات مسجلة في هذه الفترة.' : 'No edits logged in this period.'}
-              </div>
-            ) : (
-              <div style={{ display: 'grid', gap: 8 }}>
-                {(data.auditLogs || []).map((log: any) => (
-                  <div
-                    key={log.id}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: 10,
-                      flexWrap: 'wrap',
-                      padding: '9px 12px',
-                      background: '#FAF6F8',
-                      border: '1px solid var(--border)',
-                      borderRadius: 8,
-                      fontSize: '0.84rem',
-                    }}
-                  >
-                    <div style={{ fontWeight: 600 }}>{isRtl ? log.summary_ar : log.summary_en}</div>
-                    <span className="tabular" style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-                      {log.created_at}
-                    </span>
+          {/* Quiet Collapsible Audit Log */}
+          <div>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setShowAudit((v) => !v)}
+            >
+              <History size={14} />
+              {isRtl
+                ? `سجل التعديلات (${(data.auditLogs || []).length})`
+                : `Edit History (${(data.auditLogs || []).length})`}
+            </button>
+            {showAudit && (
+              <div className="card" style={{ marginTop: 10, display: 'grid', gap: 8 }}>
+                {(data.auditLogs || []).length === 0 ? (
+                  <div style={{ color: 'var(--text-muted)', fontSize: '0.84rem' }}>
+                    {isRtl ? 'لا توجد تعديلات في هذه الفترة.' : 'No edits recorded.'}
                   </div>
-                ))}
+                ) : (
+                  (data.auditLogs || []).map((log: any) => (
+                    <div key={log.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '6px 0', borderBottom: '1px solid var(--border)', fontSize: '0.84rem' }}>
+                      <span>{isRtl ? log.summary_ar : log.summary_en}</span>
+                      <span className="tabular" style={{ color: 'var(--text-muted)', fontSize: '0.76rem' }}>{log.created_at}</span>
+                    </div>
+                  ))
+                )}
               </div>
             )}
           </div>
         </>
       )}
-
-      {loading && <div style={{ color: 'var(--text-muted)', fontSize: '0.84rem' }}>{isRtl ? 'جاري التحميل...' : 'Loading...'}</div>}
     </div>
   );
 }

@@ -383,25 +383,25 @@ export function App() {
                 className={`subtab ${ledgerTab === 'ledger' ? 'active' : ''}`}
                 onClick={() => setLedgerTab('ledger')}
               >
-                {lang === 'ar' ? 'الرايح والجاي وكشف الحساب' : 'Cash Flow & Audit'}
+                {lang === 'ar' ? 'كشف الحساب' : 'Cash Flow'}
               </button>
               <button
                 className={`subtab ${ledgerTab === 'daily' ? 'active' : ''}`}
                 onClick={() => setLedgerTab('daily')}
               >
-                {lang === 'ar' ? 'الجرد اليومي والشهري (PDF/Excel)' : 'Daily / Monthly Z-Report'}
+                {lang === 'ar' ? 'الجرد (PDF / Excel)' : 'Z-Report'}
               </button>
               <button
                 className={`subtab ${ledgerTab === 'shifts' ? 'active' : ''}`}
                 onClick={() => setLedgerTab('shifts')}
               >
-                {lang === 'ar' ? 'تقفيل الوردية والمصروفات' : 'Shift Drawer & Expenses'}
+                {lang === 'ar' ? 'الوردية والمصروفات' : 'Shift & Expenses'}
               </button>
               <button
                 className={`subtab ${ledgerTab === 'reports' ? 'active' : ''}`}
                 onClick={() => setLedgerTab('reports')}
               >
-                {lang === 'ar' ? 'ملخص العيادة' : 'Overall Summary'}
+                {lang === 'ar' ? 'الملخص' : 'Summary'}
               </button>
             </div>
             {ledgerTab === 'ledger' && (
