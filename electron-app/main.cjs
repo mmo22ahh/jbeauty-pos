@@ -70,11 +70,8 @@ function createWindow() {
   Menu.setApplicationMenu(menu);
 
   const cfg = readConfig();
-  if (cfg.serverUrl) {
-    loadServer(cfg.serverUrl);
-  } else {
-    openSetup();
-  }
+  const targetUrl = cfg.serverUrl || 'https://jbeauty-pos.vercel.app';
+  loadServer(targetUrl);
 }
 
 ipcMain.handle('get-server-url', () => readConfig().serverUrl || '');

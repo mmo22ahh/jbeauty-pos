@@ -240,10 +240,10 @@ public class MainActivity extends Activity {
 
         String savedUrl = prefs.getString(KEY_URL, "");
         if (savedUrl == null || savedUrl.trim().isEmpty()) {
-            showServerDialog();
-        } else {
-            webView.loadUrl(savedUrl);
+            savedUrl = DEFAULT_URL;
+            prefs.edit().putString(KEY_URL, savedUrl).apply();
         }
+        webView.loadUrl(savedUrl);
     }
 
     @Override

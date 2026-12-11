@@ -8,6 +8,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
     let projectDir = "/Users/momen/.gemini/antigravity/scratch/lumina-clinic-pos"
     let serverUrlKey = "jBeautyServerURL"
 
+    let defaultCloudUrl = "https://jbeauty-pos.vercel.app"
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupMenus()
         setupWindow()
@@ -29,7 +31,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
         let appMenuItem = NSMenuItem()
         mainMenu.addItem(appMenuItem)
         let appMenu = NSMenu(title: "jBeauty")
-        appMenu.addItem(withTitle: "إعدادات السيرفر / Server URL...", action: #selector(promptServerURL), keyEquivalent: ",")
+        appMenu.addItem(withTitle: "تشغيل أونلاين (سيرفر العيادة)", action: #selector(useCloudServer), keyEquivalent: "1")
+        appMenu.addItem(withTitle: "تشغيل محلي (بدون إنترنت)", action: #selector(useLocalServer), keyEquivalent: "2")
+        appMenu.addItem(withTitle: "تغيير رابط السيرفر...", action: #selector(promptServerURL), keyEquivalent: ",")
         appMenu.addItem(withTitle: "إعادة تحميل / Reload", action: #selector(reloadPage), keyEquivalent: "r")
         appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(withTitle: "إغلاق jBeauty", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -92,12 +96,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
     }
 
     func savedServerURL() -> String {
-        return (UserDefaults.standard.string(forKey: serverUrlKey) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let raw = UserDefaults.standard.string(forKey: serverUrlKey) else {
+            return defaultCloudUrl
+        }
+        return raw.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     func loadTarget() {
         let remote = savedServerURL()
-        if !remote.isEmpty, let url = URL(string: remote) {
+        if remote != "local" && !remote.isEmpty, let url = URL(string: remote) {
             stopLocalServer()
             window.title = "jBeauty — متصل بالسيرفر (\(url.host ?? remote))"
             webView.load(URLRequest(url: url))
@@ -105,7 +112,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
         }
 
         // Local persistent mode: ensure local Node server is running on 3456
-        window.title = "jBeauty — نظام كاشير العيادة"
+        window.title = "jBeauty — التشغيل المحلي (Local)"
         checkLocalServerAndLoad()
     }
 
@@ -162,26 +169,37 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
         op.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
     }
 
+    @objc func useCloudServer() {
+        UserDefaults.standard.set(defaultCloudUrl, forKey: serverUrlKey)
+        loadTarget()
+    }
+
+    @objc func useLocalServer() {
+        UserDefaults.standard.set("local", forKey: serverUrlKey)
+        loadTarget()
+    }
+
     @objc func promptServerURL() {
         let alert = NSAlert()
         alert.messageText = "رابط السيرفر / Server URL"
-        alert.informativeText = "أدخل رابط Vercel الأونلاين (مثل https://jbeauty-pos.vercel.app) لربط البرنامج بالسيرفر السحابي، أو اتركه فارغاً للتشغيل المحلي الدائم على جهازك."
+        alert.informativeText = "أدخل رابط السيرفر الأونلاين (مثل https://jbeauty-pos.vercel.app) لربط كل الأجهزة معاً، أو اضغط «تشغيل محلي» للعمل بدون إنترنت."
         alert.addButton(withTitle: "حفظ واتصال")
         alert.addButton(withTitle: "تشغيل محلي")
         alert.addButton(withTitle: "إلغاء")
 
         let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 340, height: 24))
-        input.placeholderString = "https://jbeauty-pos.vercel.app"
-        input.stringValue = savedServerURL()
+        input.placeholderString = defaultCloudUrl
+        let cur = savedServerURL()
+        input.stringValue = cur == "local" ? defaultCloudUrl : cur
         alert.accessoryView = input
 
         let resp = alert.runModal()
         if resp == .alertFirstButtonReturn {
             let val = input.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            UserDefaults.standard.set(val, forKey: serverUrlKey)
+            UserDefaults.standard.set(val.isEmpty ? defaultCloudUrl : val, forKey: serverUrlKey)
             loadTarget()
         } else if resp == .alertSecondButtonReturn {
-            UserDefaults.standard.removeObject(forKey: serverUrlKey)
+            UserDefaults.standard.set("local", forKey: serverUrlKey)
             loadTarget()
         }
     }

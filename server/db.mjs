@@ -6,8 +6,8 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-const tursoUrl = (process.env.TURSO_DATABASE_URL || '').trim();
-const tursoToken = (process.env.TURSO_AUTH_TOKEN || '').trim();
+const tursoUrl = (process.env.TURSO_DATABASE_URL || process.env.LIBSQL_URL || '').trim();
+const tursoToken = (process.env.TURSO_AUTH_TOKEN || process.env.LIBSQL_AUTH_TOKEN || '').trim();
 const useTurso = Boolean(tursoUrl);
 
 export const storageMode = useTurso ? 'turso' : process.env.VERCEL ? 'ephemeral' : 'local';
