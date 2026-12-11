@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title>jBeauty — ربط السيرفر</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+      background: #faf8f9;
+      color: #221318;
+      display: grid;
+      place-items: center;
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .card {
+      background: #fff;
+      border: 1px solid #ede3e7;
+      border-top: 5px solid #f4c9d6;
+      border-radius: 12px;
+      padding: 28px 24px;
+      width: 100%;
+      max-width: 440px;
+    }
+    h1 {
+      font-family: Georgia, serif;
+      font-style: italic;
+      color: #4a182b;
+      font-size: 2.2rem;
+      text-align: center;
+      margin-bottom: 6px;
+    }
+    p {
+      text-align: center;
+      color: #756168;
+      font-size: 0.9rem;
+      margin-bottom: 20px;
+      line-height: 1.5;
+    }
+    label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #4a182b;
+      margin-bottom: 6px;
+    }
+    input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #dfd0d6;
+      border-radius: 7px;
+      font-size: 0.92rem;
+      direction: ltr;
+      text-align: left;
+      margin-bottom: 14px;
+      outline: none;
+    }
+    input:focus { border-color: #4a182b; }
+    button {
+      width: 100%;
+      padding: 11px;
+      border: none;
+      border-radius: 7px;
+      background: #4a182b;
+      color: #fff;
+      font-size: 0.94rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:hover { background: #36101f; }
+    .hint {
+      margin-top: 14px;
+      font-size: 0.78rem;
+      color: #756168;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>jBeauty</h1>
+    <p>أدخل رابط سيرفر العيادة (Vercel) لربط برنامج الويندوز بقاعدة البيانات والحجز الأونلاين</p>
+    <form id="f">
+      <label>رابط السيرفر (Server URL)</label>
+      <input id="url" type="url" required placeholder="https://jbeauty-pos.vercel.app" value="https://jbeauty-pos.vercel.app" />
+      <button type="submit">حفظ وتشغيل البرنامج</button>
+    </form>
+    <div class="hint">تقدر تغيّر الرابط في أي وقت من القائمة فوق: إعدادات السيرفر</div>
+  </div>
+  <script>
+    const { ipcRenderer } = require('electron');
+    ipcRenderer.invoke('get-server-url').then((saved) => {
+      if (saved) document.getElementById('url').value = saved;
+    });
+    document.getElementById('f').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = document.getElementById('url').value.trim();
+      if (val) ipcRenderer.invoke('set-server-url', val);
+    });
+  </script>
+</body>
+</html>

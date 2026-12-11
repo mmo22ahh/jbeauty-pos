@@ -2,5 +2,8 @@ node_modules/
 dist/
 data/
 desktop/jBeauty.app/
+releases/
+android-app/build/
+android-app/*.jks
 .DS_Store
 *.log
