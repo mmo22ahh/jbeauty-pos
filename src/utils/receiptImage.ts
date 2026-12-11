@@ -1,5 +1,70 @@
 import { ClinicSettings, Invoice, Lang } from '../types';
-import { formatMoney, translations } from '../i18n';
+import { translations } from '../i18n';
+
+function formatCleanMoney(amount: number, lang: Lang): string {
+  const n = Number(amount || 0);
+  const formatted = new Intl.NumberFormat('en-US', {
+    maximumFractionDigits: n % 1 === 0 ? 0 : 2,
+  }).format(n);
+  return lang === 'ar' ? `${formatted} ج.م` : `EGP ${formatted}`;
+}
+
+function formatCleanDateTime(raw: string, lang: Lang): string {
+  if (!raw) return '';
+  const clean = raw.replace('T', ' ').slice(0, 16);
+  const [datePart, timePart] = clean.split(' ');
+  if (!timePart) return datePart;
+  const [hStr, mStr] = timePart.split(':');
+  const h = Number(hStr);
+  if (Number.isNaN(h)) return clean;
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  const suffix = h >= 12 ? (lang === 'ar' ? 'م' : 'PM') : lang === 'ar' ? 'ص' : 'AM';
+  return `${datePart}  •  ${h12}:${mStr || '00'} ${suffix}`;
+}
+
+function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  const lines: string[] = [];
+  let current = words[0];
+  for (let i = 1; i < words.length; i++) {
+    const candidate = `${current} ${words[i]}`;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      current = candidate;
+    } else {
+      lines.push(current);
+      current = words[i];
+    }
+  }
+  lines.push(current);
+  return lines;
+}
+
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+const METHOD_LABELS: Record<Lang, Record<string, string>> = {
+  ar: { cash: 'كاش', visa: 'فيزا', instapay: 'إنستا باي', wallet: 'فودافون كاش', mixed: 'دفع مقسّم' },
+  en: { cash: 'Cash', visa: 'Visa', instapay: 'InstaPay', wallet: 'Vodafone Cash', mixed: 'Split' },
+};
 
 export async function renderReceiptToPngBlob(
   invoice: Invoice,
@@ -13,184 +78,366 @@ export async function renderReceiptToPngBlob(
   const t = translations[lang];
   const isRtl = lang === 'ar';
   const items = invoice.items || [];
+  const clinicName = settings?.clinic_name || 'jBeauty';
+  const doctorLabel = isRtl ? 'د. جومانه' : 'Dr. Jomana';
+  const addr = (isRtl ? settings?.address_ar : settings?.address_en) || '';
+  const phone = settings?.phone || '';
+  const mLabels = METHOD_LABELS[lang];
+
+  // Aggregate payment methods cleanly
+  const payMap = new Map<string, number>();
+  for (const p of invoice.payments || []) {
+    const amt = Number(p.amount || 0);
+    if (amt <= 0) continue;
+    payMap.set(p.method, (payMap.get(p.method) || 0) + amt);
+  }
+  const paymentEntries = Array.from(payMap.entries());
+  const paymentLineText =
+    paymentEntries.length > 0
+      ? paymentEntries
+          .map(([m, amt]) =>
+            paymentEntries.length === 1 ? mLabels[m] || m : `${mLabels[m] || m} ${formatCleanMoney(amt, lang)}`
+          )
+          .join(' + ')
+      : mLabels[invoice.payment_method] || invoice.payment_method;
 
   const scale = 2;
-  const width = 420;
-  const baseHeight = 380 + items.length * 42 + (invoice.notes ? 36 : 0);
-
-  const canvas = document.createElement('canvas');
-  canvas.width = width * scale;
-  canvas.height = baseHeight * scale;
-  const ctx = canvas.getContext('2d')!;
-  ctx.scale(scale, scale);
-
-  // Pure white paper background
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, width, baseHeight);
-
-  // Subtle 4px Peony top bar (clean editorial accent, not a giant colored box)
-  ctx.fillStyle = '#F4C9D6';
-  ctx.fillRect(0, 0, width, 5);
-
-  const pad = 28;
-  const startX = isRtl ? width - pad : pad;
-  const endX = isRtl ? pad : width - pad;
+  const width = 460;
+  const outerPad = 20;
+  const cardX = outerPad;
+  const cardW = width - outerPad * 2;
+  const innerPad = 22;
+  const contentX = cardX + innerPad;
+  const contentW = cardW - innerPad * 2;
+  const startX = isRtl ? cardX + cardW - innerPad : cardX + innerPad;
+  const endX = isRtl ? cardX + innerPad : cardX + cardW - innerPad;
   const alignStart: CanvasTextAlign = isRtl ? 'right' : 'left';
   const alignEnd: CanvasTextAlign = isRtl ? 'left' : 'right';
 
-  // Clinic Name
+  // Measure wrapped address & footer accurately before creating final canvas
+  const measureCanvas = document.createElement('canvas');
+  const mCtx = measureCanvas.getContext('2d')!;
+  mCtx.font = '500 11.5px "Cairo", "Inter", sans-serif';
+  const addrLines = addr ? wrapText(mCtx, addr, contentW - 16) : [];
+  const hasPromoBanner = Boolean(invoice.promo_name && Number(invoice.discount || 0) > 0);
+  const promoBannerText = hasPromoBanner
+    ? settings?.promo_footer_ar || `تم تطبيق ${invoice.promo_name} — أهلاً بكِ في ${clinicName}`
+    : '';
+  mCtx.font = '700 11.5px "Cairo", "Inter", sans-serif';
+  const promoLines = promoBannerText ? wrapText(mCtx, promoBannerText, contentW - 24) : [];
+
+  const footerText =
+    (isRtl ? settings?.receipt_footer_ar : settings?.receipt_footer_en) || t.thankYou;
+  mCtx.font = '500 11.5px "Cairo", "Inter", sans-serif';
+  const footerLines = wrapText(mCtx, footerText, contentW - 12);
+
+  // Measure item rows (with optional wrapping for long names)
+  mCtx.font = '600 13px "Cairo", "Inter", sans-serif';
+  const measuredItems = items.map((item) => {
+    const label = `${isRtl ? item.name_ar : item.name_en}${item.qty > 1 ? ` ×${item.qty}` : ''}`;
+    const lines = wrapText(mCtx, label, contentW - 105);
+    return { item, lines: lines.length ? lines : [label] };
+  });
+
+  // Exact dynamic height — ZERO wasted white void
+  const headerH = 92 + addrLines.length * 16 + (phone ? 16 : 0) + (invoice.is_refunded ? 24 : 0);
+  const metaH = 74;
+  const tableHeaderH = 32;
+  const itemsH = measuredItems.reduce((sum, it) => sum + 22 + it.lines.length * 18, 0);
+  const hasSubOrDisc = Number(invoice.discount || 0) > 0 || Number(invoice.tax_amount || 0) > 0;
+  const totalsRows =
+    (hasSubOrDisc ? 1 : 0) +
+    (Number(invoice.discount || 0) > 0 ? 1 : 0) +
+    (Number(invoice.tax_amount || 0) > 0 ? 1 : 0) +
+    2 + // total + paid
+    1 + // payment method
+    (Number(invoice.remaining_amount || 0) > 0 ? 1 : 0);
+  const totalsBoxH = 26 + totalsRows * 24 + 14;
+  const notesH = invoice.notes ? 30 : 0;
+  const promoBoxH = promoLines.length > 0 ? 22 + promoLines.length * 17 + 12 : 0;
+  const footerH = 18 + footerLines.length * 16 + 18;
+
+  const cardH = headerH + 14 + metaH + 16 + tableHeaderH + itemsH + 14 + totalsBoxH + notesH + promoBoxH + footerH;
+  const totalHeight = outerPad * 2 + cardH;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width * scale;
+  canvas.height = totalHeight * scale;
+  const ctx = canvas.getContext('2d')!;
+  ctx.scale(scale, scale);
+  ctx.direction = isRtl ? 'rtl' : 'ltr';
+
+  // Soft warm outer frame
+  ctx.fillStyle = '#F6F2F4';
+  ctx.fillRect(0, 0, width, totalHeight);
+
+  // Crisp White Rounded Invoice Card with subtle elevation
+  ctx.save();
+  ctx.shadowColor = 'rgba(74, 24, 43, 0.08)';
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 6;
+  drawRoundedRect(ctx, cardX, outerPad, cardW, cardH, 18);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  ctx.restore();
+
+  // Clip inside card for clean top header band
+  ctx.save();
+  drawRoundedRect(ctx, cardX, outerPad, cardW, cardH, 18);
+  ctx.clip();
+
+  // Soft Peony Header Tint + Top Accent Stripe
+  ctx.fillStyle = '#FDF6F8';
+  ctx.fillRect(cardX, outerPad, cardW, headerH);
+  ctx.fillStyle = '#F4C9D6';
+  ctx.fillRect(cardX, outerPad, cardW, 6);
+
+  // Header bottom hairline
+  ctx.strokeStyle = '#F1E2E8';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(cardX, outerPad + headerH);
+  ctx.lineTo(cardX + cardW, outerPad + headerH);
+  ctx.stroke();
+
+  // Brand Wordmark
+  let y = outerPad + 46;
   ctx.fillStyle = '#4A182B';
   ctx.textAlign = 'center';
   ctx.font = 'italic 700 34px "Cormorant Garamond", Georgia, serif';
-  ctx.fillText(settings?.clinic_name || 'jBeauty', width / 2, 52);
+  ctx.fillText(clinicName, width / 2, y);
 
-  // Clinic Info
-  const addr = isRtl ? settings?.address_ar : settings?.address_en;
-  const infoLine = [isRtl ? 'د. جومانه' : 'Dr. Jomana', addr, settings?.phone].filter(Boolean).join(' • ');
-  ctx.fillStyle = '#6b5c62';
-  ctx.font = '500 12px "Cairo", "Inter", sans-serif';
-  ctx.fillText(infoLine, width / 2, 74);
+  // Doctor subtitle
+  y += 22;
+  ctx.fillStyle = '#6D545E';
+  ctx.font = '700 12.5px "Cairo", "Inter", sans-serif';
+  ctx.fillText(doctorLabel, width / 2, y);
 
-  // Clean hairline rule
-  ctx.strokeStyle = '#e8dfe2';
+  // Wrapped Address (never crammed!)
+  if (addrLines.length > 0) {
+    ctx.fillStyle = '#7C6770';
+    ctx.font = '500 11.5px "Cairo", "Inter", sans-serif';
+    for (const line of addrLines) {
+      y += 16;
+      ctx.fillText(line, width / 2, y);
+    }
+  }
+
+  // Phone cleanly on its own line
+  if (phone) {
+    y += 16;
+    ctx.fillStyle = '#7C6770';
+    ctx.font = '600 11.5px "Inter", "Cairo", sans-serif';
+    ctx.fillText(phone, width / 2, y);
+  }
+
+  // Refunded badge if applicable
+  if (invoice.is_refunded) {
+    y += 22;
+    drawRoundedRect(ctx, width / 2 - 48, y - 14, 96, 20, 10);
+    ctx.fillStyle = '#FFF1F3';
+    ctx.fill();
+    ctx.fillStyle = '#BE123C';
+    ctx.font = '700 11px "Cairo", "Inter", sans-serif';
+    ctx.fillText(t.refundedBadge, width / 2, y);
+  }
+
+  // Metadata 2-column soft panel
+  y = outerPad + headerH + 14;
+  drawRoundedRect(ctx, contentX, y, contentW, metaH, 12);
+  ctx.fillStyle = '#FAF7F8';
+  ctx.fill();
+  ctx.strokeStyle = '#EFE6E9';
   ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(pad, 92);
-  ctx.lineTo(width - pad, 92);
   ctx.stroke();
 
-  let y = 116;
+  const metaPadX = 14;
+  const metaStart = isRtl ? contentX + contentW - metaPadX : contentX + metaPadX;
+  const metaEnd = isRtl ? contentX + metaPadX : contentX + contentW - metaPadX;
 
-  // Invoice number & Date
-  ctx.fillStyle = '#1f1619';
-  ctx.font = '700 13px "Cairo", "Inter", sans-serif';
+  // Row 1 labels
+  ctx.fillStyle = '#8B767F';
+  ctx.font = '600 10.5px "Cairo", "Inter", sans-serif';
   ctx.textAlign = alignStart;
-  ctx.fillText(`${t.invoiceNo}: ${invoice.invoice_no}`, startX, y);
-
+  ctx.fillText(t.invoiceNo, metaStart, y + 18);
   ctx.textAlign = alignEnd;
-  ctx.fillStyle = '#6b5c62';
-  ctx.font = '500 12px "Cairo", "Inter", sans-serif';
-  ctx.fillText(invoice.created_at || '', endX, y);
+  ctx.fillText(isRtl ? 'التاريخ' : 'Date', metaEnd, y + 18);
 
-  y += 22;
+  // Row 1 values (kept clean so BiDi never scrambles!)
+  ctx.fillStyle = '#4A182B';
+  ctx.font = '800 12.5px "Inter", "Cairo", sans-serif';
   ctx.textAlign = alignStart;
-  ctx.fillStyle = '#1f1619';
-  ctx.font = '600 13px "Cairo", "Inter", sans-serif';
-  ctx.fillText(`${t.client}: ${invoice.client_name || t.walkInClient}`, startX, y);
+  ctx.fillText(invoice.invoice_no, metaStart, y + 34);
+  ctx.fillStyle = '#5D4B52';
+  ctx.font = '600 11.5px "Inter", "Cairo", sans-serif';
+  ctx.textAlign = alignEnd;
+  ctx.fillText(formatCleanDateTime(invoice.created_at || '', lang), metaEnd, y + 34);
+
+  // Row 2 client + phone
+  ctx.fillStyle = '#8B767F';
+  ctx.font = '600 10.5px "Cairo", "Inter", sans-serif';
+  ctx.textAlign = alignStart;
+  ctx.fillText(`${t.client}: `, metaStart, y + 58);
+  const labelW = ctx.measureText(`${t.client}: `).width;
+  ctx.fillStyle = '#1E1418';
+  ctx.font = '700 12.5px "Cairo", "Inter", sans-serif';
+  ctx.fillText(
+    (invoice.client_name || t.walkInClient).slice(0, 26),
+    isRtl ? metaStart - labelW : metaStart + labelW,
+    y + 58
+  );
 
   if (invoice.client_phone) {
+    ctx.fillStyle = '#5D4B52';
+    ctx.font = '600 11.5px "Inter", "Cairo", sans-serif';
     ctx.textAlign = alignEnd;
-    ctx.fillStyle = '#6b5c62';
-    ctx.font = '500 12px "Cairo", "Inter", sans-serif';
-    ctx.fillText(invoice.client_phone, endX, y);
+    ctx.fillText(invoice.client_phone, metaEnd, y + 58);
   }
 
-  y += 18;
-  ctx.strokeStyle = '#e8dfe2';
-  ctx.beginPath();
-  ctx.moveTo(pad, y);
-  ctx.lineTo(width - pad, y);
-  ctx.stroke();
+  // Services Table Header
+  y += metaH + 16;
+  drawRoundedRect(ctx, contentX, y, contentW, 28, 8);
+  ctx.fillStyle = '#F7F1F3';
+  ctx.fill();
 
-  // Items
-  y += 20;
-  ctx.fillStyle = '#7a6970';
+  ctx.fillStyle = '#735D66';
   ctx.font = '700 11.5px "Cairo", "Inter", sans-serif';
   ctx.textAlign = alignStart;
-  ctx.fillText(t.item, startX, y);
+  ctx.fillText(isRtl ? 'الخدمة / الجلسة' : 'Treatment / Item', isRtl ? contentX + contentW - 12 : contentX + 12, y + 18);
   ctx.textAlign = alignEnd;
-  ctx.fillText(t.price, endX, y);
+  ctx.fillText(isRtl ? 'المبلغ' : 'Amount', isRtl ? contentX + 12 : contentX + contentW - 12, y + 18);
 
-  y += 10;
-  ctx.strokeStyle = '#f1e9ec';
-  ctx.beginPath();
-  ctx.moveTo(pad, y);
-  ctx.lineTo(width - pad, y);
-  ctx.stroke();
+  y += tableHeaderH;
 
-  for (const item of items) {
-    y += 26;
-    const itemName = `${isRtl ? item.name_ar : item.name_en}${item.qty > 1 ? ` ×${item.qty}` : ''}`;
-    ctx.fillStyle = '#1f1619';
+  // Services Rows
+  for (let idx = 0; idx < measuredItems.length; idx++) {
+    const { item, lines } = measuredItems[idx];
+    const rowH = 22 + lines.length * 18;
+
+    ctx.fillStyle = '#1E1418';
     ctx.font = '600 13px "Cairo", "Inter", sans-serif';
     ctx.textAlign = alignStart;
-    ctx.fillText(itemName.slice(0, 34), startX, y);
+    lines.forEach((line, lIdx) => {
+      ctx.fillText(line, isRtl ? contentX + contentW - 10 : contentX + 10, y + 18 + lIdx * 18);
+    });
 
+    ctx.fillStyle = '#4A182B';
+    ctx.font = '800 13px "Cairo", "Inter", sans-serif';
     ctx.textAlign = alignEnd;
-    ctx.font = '700 13px "Cairo", "Inter", sans-serif';
-    ctx.fillText(formatMoney(item.line_total, lang), endX, y);
+    ctx.fillText(formatCleanMoney(item.line_total, lang), isRtl ? contentX + 10 : contentX + contentW - 10, y + 18);
 
-    y += 14;
-    ctx.strokeStyle = '#f5eff1';
-    ctx.beginPath();
-    ctx.moveTo(pad, y);
-    ctx.lineTo(width - pad, y);
-    ctx.stroke();
+    y += rowH;
+    if (idx < measuredItems.length - 1) {
+      ctx.strokeStyle = '#F2EAED';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(contentX + 6, y - 4);
+      ctx.lineTo(contentX + contentW - 6, y - 4);
+      ctx.stroke();
+    }
   }
 
-  // Totals
-  y += 22;
-  const drawRow = (label: string, val: string, bold = false, size = 13, color = '#1f1619') => {
-    ctx.font = `${bold ? '800' : '500'} ${size}px "Cairo", "Inter", sans-serif`;
-    ctx.fillStyle = color;
+  // Totals Rounded Summary Box
+  y += 10;
+  drawRoundedRect(ctx, contentX, y, contentW, totalsBoxH, 13);
+  ctx.fillStyle = '#FDF6F8';
+  ctx.fill();
+  ctx.strokeStyle = '#F4D8E2';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  let ty = y + 24;
+  const tStart = isRtl ? contentX + contentW - 14 : contentX + 14;
+  const tEnd = isRtl ? contentX + 14 : contentX + contentW - 14;
+
+  const drawSummaryRow = (label: string, val: string, bold = false, size = 12.5, labelColor = '#5E4B53', valColor = '#1E1418') => {
+    ctx.font = `${bold ? '800' : '600'} ${size}px "Cairo", "Inter", sans-serif`;
+    ctx.fillStyle = labelColor;
     ctx.textAlign = alignStart;
-    ctx.fillText(label, startX, y);
+    ctx.fillText(label, tStart, ty);
+    ctx.fillStyle = valColor;
     ctx.textAlign = alignEnd;
-    ctx.fillText(val, endX, y);
-    y += 23;
+    ctx.fillText(val, tEnd, ty);
+    ty += 24;
   };
 
-  if (invoice.discount > 0 || Number(invoice.tax_amount || 0) > 0) {
-    drawRow(t.subtotal, formatMoney(invoice.subtotal, lang), false, 12.5, '#6b5c62');
+  if (hasSubOrDisc) {
+    drawSummaryRow(t.subtotal, formatCleanMoney(invoice.subtotal, lang), false, 12, '#78626B', '#5E4B53');
   }
-  if (invoice.discount > 0) {
+  if (Number(invoice.discount || 0) > 0) {
     const discLabel = invoice.promo_name
       ? `${t.discount} (${invoice.promo_name}${Number(invoice.promo_percent || 0) > 0 ? ` ${invoice.promo_percent}%` : ''})`
       : t.discount;
-    drawRow(discLabel, `- ${formatMoney(invoice.discount, lang)}`, Boolean(invoice.promo_name), 12.5, invoice.promo_name ? '#4A182B' : '#6b5c62');
+    drawSummaryRow(discLabel, `- ${formatCleanMoney(invoice.discount, lang)}`, true, 12, '#4A182B', '#BE123C');
   }
   if (Number(invoice.tax_amount || 0) > 0) {
-    drawRow(t.tax, `+ ${formatMoney(Number(invoice.tax_amount), lang)}`, false, 12.5, '#6b5c62');
+    drawSummaryRow(t.tax, `+ ${formatCleanMoney(Number(invoice.tax_amount), lang)}`, false, 12, '#78626B', '#5E4B53');
   }
 
-  // Solid thin dark line before Total
-  ctx.strokeStyle = '#4A182B';
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.moveTo(pad, y - 12);
-  ctx.lineTo(width - pad, y - 12);
-  ctx.stroke();
-
-  y += 8;
-  drawRow(t.total, formatMoney(invoice.total, lang), true, 16, '#4A182B');
-  drawRow(t.paid, formatMoney(invoice.paid_amount, lang), true, 13.5, '#1f1619');
-  if (invoice.remaining_amount > 0) {
-    drawRow(t.remaining, formatMoney(invoice.remaining_amount, lang), true, 13.5, '#9f1239');
+  // Thin divider inside summary before Total if there were subtotal/discount rows
+  if (hasSubOrDisc) {
+    ctx.strokeStyle = '#EBD2DC';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(contentX + 14, ty - 14);
+    ctx.lineTo(contentX + contentW - 14, ty - 14);
+    ctx.stroke();
+    ty += 4;
   }
+
+  drawSummaryRow(isRtl ? 'الإجمالي النهائي' : 'Total', formatCleanMoney(invoice.total, lang), true, 15.5, '#4A182B', '#4A182B');
+  drawSummaryRow(t.paid, formatCleanMoney(invoice.paid_amount, lang), true, 13, '#166534', '#166534');
+  drawSummaryRow(isRtl ? 'طريقة الدفع' : 'Payment Method', paymentLineText, false, 12, '#78626B', '#4A182B');
+
+  if (Number(invoice.remaining_amount || 0) > 0) {
+    drawSummaryRow(t.remaining, formatCleanMoney(invoice.remaining_amount, lang), true, 13, '#BE123C', '#BE123C');
+  }
+
+  y += totalsBoxH;
 
   if (invoice.notes) {
-    ctx.fillStyle = '#6b5c62';
-    ctx.font = '500 12px "Cairo", "Inter", sans-serif';
+    y += 22;
+    ctx.fillStyle = '#6E5A62';
+    ctx.font = '500 11.5px "Cairo", "Inter", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(invoice.notes.slice(0, 52), width / 2, y + 6);
+    ctx.fillText(invoice.notes.slice(0, 56), width / 2, y);
   }
 
-  // Promo closing note + Clean Footer
-  if (invoice.promo_name && invoice.discount > 0) {
-    const promoNote =
-      settings?.promo_footer_ar ||
-      `تم تطبيق ${invoice.promo_name} — أهلاً بكِ في ${settings?.clinic_name || 'jBeauty'}`;
+  // Promo Closing Banner (e.g. Opening Week)
+  if (promoLines.length > 0) {
+    y += 14;
+    const boxH = 16 + promoLines.length * 17;
+    drawRoundedRect(ctx, contentX, y, contentW, boxH, 10);
+    ctx.fillStyle = '#FDF2F6';
+    ctx.fill();
+    ctx.strokeStyle = '#F4C9D6';
+    ctx.lineWidth = 1;
+    ctx.stroke();
     ctx.fillStyle = '#4A182B';
     ctx.font = '700 11.5px "Cairo", "Inter", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(promoNote.slice(0, 62), width / 2, baseHeight - 40);
+    promoLines.forEach((line, i) => {
+      ctx.fillText(line, width / 2, y + 19 + i * 17);
+    });
+    y += boxH + 4;
   }
-  const footer =
-    (isRtl ? settings?.receipt_footer_ar : settings?.receipt_footer_en) || t.thankYou;
-  ctx.fillStyle = '#8c7a81';
-  ctx.font = '500 11.5px "Cairo", "Inter", sans-serif';
+
+  // Clean Footer
+  y += 20;
+  ctx.fillStyle = '#8A767E';
+  ctx.font = '600 11.5px "Cairo", "Inter", sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(footer, width / 2, baseHeight - 18);
+  footerLines.forEach((line, i) => {
+    ctx.fillText(line, width / 2, y + i * 16);
+  });
+
+  ctx.restore();
+
+  // Outer crisp border on card
+  drawRoundedRect(ctx, cardX, outerPad, cardW, cardH, 18);
+  ctx.strokeStyle = '#EADCE1';
+  ctx.lineWidth = 1;
+  ctx.stroke();
 
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((blob) => {

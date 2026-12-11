@@ -517,137 +517,206 @@ export function ReceiptModal({ invoice, lang, settings, role, onUpdated, onClose
             </form>
           ) : (
             <>
-              {/* Real Paper Receipt Layout */}
-              <div className="printable-receipt" style={{ background: '#fff' }}>
-                <div style={{ textAlign: 'center', paddingBottom: 14, borderBottom: '1px solid #e8dfe2' }}>
-                  <div className="wordmark" style={{ fontSize: '1.9rem', fontWeight: 700, fontStyle: 'italic', color: '#4A182B', lineHeight: 1 }}>
+              {/* Harmonious Boutique Clinic Receipt Layout */}
+              <div className="printable-receipt" style={{ background: '#fff', border: '1px solid #EADCE1', borderRadius: 16, overflow: 'hidden' }}>
+                <div style={{ textAlign: 'center', padding: '18px 16px 14px', background: '#FDF6F8', borderBottom: '1px solid #F1E2E8' }}>
+                  <div className="wordmark" style={{ fontSize: '2rem', fontWeight: 700, fontStyle: 'italic', color: '#4A182B', lineHeight: 1 }}>
                     {clinicName}
                   </div>
-                  <div style={{ fontSize: '0.76rem', color: '#6b5c62', marginTop: 4 }}>
-                    {[lang === 'ar' ? 'د. جومانه' : 'Dr. Jomana', clinicAddr, settings?.phone].filter(Boolean).join(' • ')}
+                  <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#6D545E', marginTop: 6 }}>
+                    {lang === 'ar' ? 'د. جومانه' : 'Dr. Jomana'}
                   </div>
+                  {clinicAddr && (
+                    <div style={{ fontSize: '0.74rem', color: '#7C6770', marginTop: 3, lineHeight: 1.5 }}>
+                      {clinicAddr}
+                    </div>
+                  )}
+                  {settings?.phone && (
+                    <div className="tabular" style={{ fontSize: '0.75rem', fontWeight: 600, color: '#7C6770', marginTop: 2 }}>
+                      {settings.phone}
+                    </div>
+                  )}
                   {invoice.is_refunded ? (
-                    <div style={{ marginTop: 6, color: '#9f1239', fontWeight: 700, fontSize: '0.78rem' }}>
+                    <div style={{ marginTop: 8, display: 'inline-block', padding: '3px 10px', borderRadius: 99, background: '#FFF1F3', color: '#BE123C', fontWeight: 700, fontSize: '0.75rem' }}>
                       {t.refundedBadge}
                     </div>
                   ) : null}
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, fontSize: '0.8rem', padding: '12px 0', borderBottom: '1px solid #e8dfe2' }}>
-                  <div>
-                    <span style={{ color: '#7b5b67' }}>{t.invoiceNo}: </span>
-                    <strong className="tabular">{invoice.invoice_no}</strong>
+                <div style={{ padding: '14px 16px 16px', display: 'grid', gap: 12 }}>
+                  {/* 2-Column Structured Metadata Box */}
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '1fr 1fr',
+                      gap: '8px 12px',
+                      padding: '10px 12px',
+                      borderRadius: 11,
+                      background: '#FAF7F8',
+                      border: '1px solid #EFE6E9',
+                      fontSize: '0.78rem',
+                    }}
+                  >
+                    <div>
+                      <div style={{ color: '#8B767F', fontSize: '0.7rem', fontWeight: 600 }}>{t.invoiceNo}</div>
+                      <strong className="tabular" dir="ltr" style={{ color: '#4A182B', fontSize: '0.84rem', display: 'inline-block' }}>
+                        {invoice.invoice_no}
+                      </strong>
+                    </div>
+                    <div style={{ textAlign: 'end' }}>
+                      <div style={{ color: '#8B767F', fontSize: '0.7rem', fontWeight: 600 }}>{lang === 'ar' ? 'التاريخ' : 'Date'}</div>
+                      <div className="tabular" style={{ color: '#5D4B52', fontWeight: 600, fontSize: '0.76rem', direction: 'ltr', textAlign: 'left' }}>
+                        {String(invoice.created_at || '').replace('T', ' ').slice(0, 16)}
+                      </div>
+                    </div>
+                    <div style={{ gridColumn: invoice.client_phone ? undefined : '1 / -1' }}>
+                      <span style={{ color: '#8B767F' }}>{t.client}: </span>
+                      <strong style={{ color: '#1E1418' }}>{invoice.client_name || t.walkInClient}</strong>
+                    </div>
+                    {invoice.client_phone && (
+                      <div style={{ textAlign: 'left', direction: 'ltr', color: '#5D4B52', fontWeight: 600 }} className="tabular">
+                        {invoice.client_phone}
+                      </div>
+                    )}
                   </div>
-                  <div style={{ textAlign: 'end', color: '#7b5b67' }} className="tabular">
-                    {invoice.created_at}
-                  </div>
-                  <div>
-                    <span style={{ color: '#7b5b67' }}>{t.client}: </span>
-                    <strong>{invoice.client_name || t.walkInClient}</strong>
-                  </div>
-                  <div style={{ textAlign: 'end', color: '#7b5b67' }} className="tabular">
-                    {invoice.client_phone || ''}
-                  </div>
-                </div>
 
-                <div style={{ padding: '10px 0' }}>
-                  {(invoice.items || []).map((item) => (
+                  {/* Clean Services Table */}
+                  <div>
                     <div
-                      key={item.id}
                       style={{
                         display: 'flex',
                         justifyContent: 'space-between',
-                        alignItems: 'center',
-                        padding: '8px 0',
-                        borderBottom: '1px solid #f4edf0',
-                        fontSize: '0.86rem',
+                        padding: '6px 10px',
+                        borderRadius: 8,
+                        background: '#F7F1F3',
+                        color: '#735D66',
+                        fontSize: '0.74rem',
+                        fontWeight: 700,
                       }}
                     >
-                      <div>
-                        <span style={{ fontWeight: 600 }}>{lang === 'ar' ? item.name_ar : item.name_en}</span>
-                        {item.qty > 1 && <span className="tabular" style={{ color: '#7b5b67' }}> ×{item.qty}</span>}
+                      <span>{lang === 'ar' ? 'الخدمة / الجلسة' : 'Treatment / Item'}</span>
+                      <span>{lang === 'ar' ? 'المبلغ' : 'Amount'}</span>
+                    </div>
+                    {(invoice.items || []).map((item) => (
+                      <div
+                        key={item.id}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          padding: '9px 10px',
+                          borderBottom: '1px solid #F2EAED',
+                          fontSize: '0.85rem',
+                          gap: 10,
+                        }}
+                      >
+                        <div>
+                          <span style={{ fontWeight: 600, color: '#1E1418' }}>{lang === 'ar' ? item.name_ar : item.name_en}</span>
+                          {item.qty > 1 && <span className="tabular" style={{ color: '#7b5b67' }}> ×{item.qty}</span>}
+                        </div>
+                        <strong className="tabular" style={{ color: '#4A182B', whiteSpace: 'nowrap' }}>
+                          {formatMoney(item.line_total, lang)}
+                        </strong>
                       </div>
-                      <strong className="tabular">{formatMoney(item.line_total, lang)}</strong>
-                    </div>
-                  ))}
-                </div>
-
-                <div style={{ paddingTop: 10, borderTop: '1.5px solid #4A182B', display: 'grid', gap: 6, fontSize: '0.86rem' }}>
-                  {(invoice.discount > 0 || Number(invoice.tax_amount || 0) > 0) && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', color: '#6b5c62' }}>
-                      <span>{t.subtotal}</span>
-                      <span className="tabular">{formatMoney(invoice.subtotal, lang)}</span>
-                    </div>
-                  )}
-                  {invoice.discount > 0 && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', color: '#4A182B', fontWeight: 700 }}>
-                      <span>
-                        {invoice.promo_name
-                          ? `${t.discount} (${invoice.promo_name}${Number(invoice.promo_percent || 0) > 0 ? ` ${invoice.promo_percent}%` : ''})`
-                          : t.discount}
-                      </span>
-                      <span className="tabular">- {formatMoney(invoice.discount, lang)}</span>
-                    </div>
-                  )}
-                  {Number(invoice.tax_amount || 0) > 0 && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', color: '#6b5c62' }}>
-                      <span>{t.tax}</span>
-                      <span className="tabular">+ {formatMoney(Number(invoice.tax_amount), lang)}</span>
-                    </div>
-                  )}
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: '1.02rem', color: '#4A182B' }}>
-                    <span>{t.total}</span>
-                    <span className="tabular">{formatMoney(invoice.total, lang)}</span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
-                    <span>{t.paid}</span>
-                    <span className="tabular">{formatMoney(invoice.paid_amount, lang)}</span>
+                    ))}
                   </div>
 
-                  {/* Per-method payment breakdown on receipt */}
-                  {paymentSummaryLines.length > 0 && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: '#6b5c62', gap: 8 }}>
-                      <span>{lang === 'ar' ? 'طريقة الدفع' : 'Payment'}</span>
-                      <span className="tabular" style={{ textAlign: 'end', fontWeight: 600 }}>
-                        {paymentSummaryLines.map(([m, amt]) => `${mLabels[m] || m}: ${formatMoney(amt, lang)}`).join(' + ')}
-                      </span>
-                    </div>
-                  )}
-
-                  {invoice.remaining_amount > 0 && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', color: '#9f1239', fontWeight: 700 }}>
-                      <span>{t.remaining}</span>
-                      <span className="tabular">{formatMoney(invoice.remaining_amount, lang)}</span>
-                    </div>
-                  )}
-                </div>
-
-                {invoice.notes && (
-                  <div style={{ marginTop: 10, fontSize: '0.78rem', color: '#6b5c62', textAlign: 'center' }}>
-                    {invoice.notes}
-                  </div>
-                )}
-
-                {invoice.promo_name && invoice.discount > 0 && (
+                  {/* Rounded Totals Summary Card */}
                   <div
                     style={{
-                      marginTop: 12,
-                      padding: '8px 10px',
-                      borderRadius: 8,
-                      background: '#FDF3F6',
-                      border: '1px solid #F4C9D6',
-                      color: '#4A182B',
-                      fontSize: '0.78rem',
-                      fontWeight: 700,
-                      textAlign: 'center',
+                      padding: '12px 14px',
+                      borderRadius: 12,
+                      background: '#FDF6F8',
+                      border: '1px solid #F4D8E2',
+                      display: 'grid',
+                      gap: 7,
+                      fontSize: '0.84rem',
                     }}
                   >
-                    {settings?.promo_footer_ar || `تم تطبيق ${invoice.promo_name} — أهلاً بكِ في ${clinicName}`}
-                  </div>
-                )}
+                    {(invoice.discount > 0 || Number(invoice.tax_amount || 0) > 0) && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', color: '#78626B' }}>
+                        <span>{t.subtotal}</span>
+                        <span className="tabular">{formatMoney(invoice.subtotal, lang)}</span>
+                      </div>
+                    )}
+                    {invoice.discount > 0 && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', color: '#4A182B', fontWeight: 700 }}>
+                        <span>
+                          {invoice.promo_name
+                            ? `${t.discount} (${invoice.promo_name}${Number(invoice.promo_percent || 0) > 0 ? ` ${invoice.promo_percent}%` : ''})`
+                            : t.discount}
+                        </span>
+                        <span className="tabular" style={{ color: '#BE123C' }}>- {formatMoney(invoice.discount, lang)}</span>
+                      </div>
+                    )}
+                    {Number(invoice.tax_amount || 0) > 0 && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', color: '#78626B' }}>
+                        <span>{t.tax}</span>
+                        <span className="tabular">+ {formatMoney(Number(invoice.tax_amount), lang)}</span>
+                      </div>
+                    )}
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        fontWeight: 800,
+                        fontSize: '1.02rem',
+                        color: '#4A182B',
+                        paddingTop: invoice.discount > 0 || Number(invoice.tax_amount || 0) > 0 ? 6 : 0,
+                        borderTop: invoice.discount > 0 || Number(invoice.tax_amount || 0) > 0 ? '1px solid #EBD2DC' : 'none',
+                      }}
+                    >
+                      <span>{lang === 'ar' ? 'الإجمالي النهائي' : t.total}</span>
+                      <span className="tabular">{formatMoney(invoice.total, lang)}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: '#166534' }}>
+                      <span>{t.paid}</span>
+                      <span className="tabular">{formatMoney(invoice.paid_amount, lang)}</span>
+                    </div>
 
-                <div style={{ textAlign: 'center', marginTop: 14, fontSize: '0.75rem', color: '#8c7a81' }}>
-                  {footerText}
+                    {paymentSummaryLines.length > 0 && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: '#78626B', gap: 8 }}>
+                        <span>{lang === 'ar' ? 'طريقة الدفع' : 'Payment'}</span>
+                        <span className="tabular" style={{ textAlign: 'end', fontWeight: 700, color: '#4A182B' }}>
+                          {paymentSummaryLines.map(([m, amt]) => (paymentSummaryLines.length === 1 ? mLabels[m] || m : `${mLabels[m] || m}: ${formatMoney(amt, lang)}`)).join(' + ')}
+                        </span>
+                      </div>
+                    )}
+
+                    {invoice.remaining_amount > 0 && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', color: '#BE123C', fontWeight: 700 }}>
+                        <span>{t.remaining}</span>
+                        <span className="tabular">{formatMoney(invoice.remaining_amount, lang)}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {invoice.notes && (
+                    <div style={{ fontSize: '0.78rem', color: '#6b5c62', textAlign: 'center' }}>
+                      {invoice.notes}
+                    </div>
+                  )}
+
+                  {invoice.promo_name && invoice.discount > 0 && (
+                    <div
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: 9,
+                        background: '#FDF2F6',
+                        border: '1px solid #F4C9D6',
+                        color: '#4A182B',
+                        fontSize: '0.78rem',
+                        fontWeight: 700,
+                        textAlign: 'center',
+                      }}
+                    >
+                      {settings?.promo_footer_ar || `تم تطبيق ${invoice.promo_name} — أهلاً بكِ في ${clinicName}`}
+                    </div>
+                  )}
+
+                  <div style={{ textAlign: 'center', fontSize: '0.75rem', color: '#8A767E', fontWeight: 600 }}>
+                    {footerText}
+                  </div>
                 </div>
               </div>
 

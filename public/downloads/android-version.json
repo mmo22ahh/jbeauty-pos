@@ -1,6 +1,6 @@
 {
-  "versionCode": 202,
-  "versionName": "2.0.2",
+  "versionCode": 203,
+  "versionName": "2.0.3",
   "apkUrl": "https://jbeauty-pos.vercel.app/downloads/jBeauty.apk",
-  "notesAr": "إضافة نظام عروض الافتتاح التلقائي، أزرار نسب الخصم السريعة في الكاشير، والتحديث التلقائي من داخل التطبيق."
+  "notesAr": "تصميم جديد احترافي ومتناسق لصورة الفاتورة (واتساب) بدون فراغات أو لخبطة في العربي."
 }

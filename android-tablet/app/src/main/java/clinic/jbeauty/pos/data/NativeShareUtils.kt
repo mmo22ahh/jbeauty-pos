@@ -41,172 +41,274 @@ object NativeShareUtils {
         }
     }
 
-    fun renderReceiptBitmap(invoice: Invoice, settings: ClinicSettings): Bitmap {
-        val width = 760
-        val pad = 44f
-        val lineH = 38f
-        val itemCount = invoice.items.size.coerceAtLeast(1)
-        val payCount = invoice.payments.size.coerceAtLeast(1)
-        val hasPromoBanner = invoice.discount > 0 && invoice.promoName.isNotBlank()
-        val height = (520 + itemCount * 56 + payCount * 36 + if (invoice.notes.isNotBlank()) 54 else 0 + if (hasPromoBanner) 72 else 0).coerceAtLeast(680)
+    private fun wrapCanvasText(paint: Paint, text: String, maxWidth: Float): List<String> {
+        val words = text.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (words.isEmpty()) return emptyList()
+        val lines = mutableListOf<String>()
+        var current = words[0]
+        for (i in 1 until words.size) {
+            val candidate = "$current ${words[i]}"
+            if (paint.measureText(candidate) <= maxWidth) {
+                current = candidate
+            } else {
+                lines.add(current)
+                current = words[i]
+            }
+        }
+        lines.add(current)
+        return lines
+    }
 
-        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        c.drawColor(Color.WHITE)
+    fun renderReceiptBitmap(invoice: Invoice, settings: ClinicSettings): Bitmap {
+        val width = 820
+        val outerPad = 36f
+        val cardX = outerPad
+        val cardW = width - outerPad * 2f
+        val innerPad = 38f
+        val contentX = cardX + innerPad
+        val contentW = cardW - innerPad * 2f
+        val rightEdge = cardX + cardW - innerPad
+        val leftEdge = cardX + innerPad
 
         val plum = Color.parseColor("#4A182B")
         val peony = Color.parseColor("#F4C9D6")
         val dark = Color.parseColor("#1E1418")
-        val muted = Color.parseColor("#756068")
+        val muted = Color.parseColor("#7A656E")
+        val softText = Color.parseColor("#5D4B52")
         val border = Color.parseColor("#EADCE1")
+        val emerald = Color.parseColor("#166534")
+        val rose = Color.parseColor("#BE123C")
 
-        // Top soft peony header band
-        val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FDF3F6") }
-        c.drawRect(0f, 0f, width.toFloat(), 158f, headerPaint)
-        val accentBar = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = peony }
-        c.drawRect(0f, 0f, width.toFloat(), 10f, accentBar)
+        val clinicName = settings.clinicName.ifBlank { "jBeauty" }
+        val addrText = settings.addressAr.trim()
+        val phoneText = settings.phone.trim()
+        val footerText = settings.receiptFooterAr.ifBlank { "شكراً لزيارتكم عيادة $clinicName" }
 
+        val addrPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = muted
+            textSize = 21f
+            textAlign = Paint.Align.CENTER
+        }
+        val itemPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = dark
+            textSize = 23f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.RIGHT
+        }
+        val promoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = plum
+            textSize = 20f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+
+        val addrLines = if (addrText.isNotBlank()) wrapCanvasText(addrPaint, addrText, contentW - 24f) else emptyList()
+        val measuredItems = invoice.items.map { item ->
+            val label = (if (item.qty > 1) "${item.qty} × " else "") + item.nameAr.ifBlank { item.nameEn }
+            val lines = wrapCanvasText(itemPaint, label, contentW - 190f).ifEmpty { listOf(label) }
+            item to lines
+        }
+
+        val payMap = LinkedHashMap<String, Double>()
+        invoice.payments.filter { it.amount > 0 }.forEach { p ->
+            payMap[p.method] = (payMap[p.method] ?: 0.0) + p.amount
+        }
+        val paymentSummaryText = if (payMap.isNotEmpty()) {
+            payMap.entries.joinToString(" + ") { (m, amt) ->
+                if (payMap.size == 1) paymentMethodLabel(m) else "${paymentMethodLabel(m)} ${formatMoney(amt)}"
+            }
+        } else paymentMethodLabel(invoice.paymentMethod)
+
+        val hasPromoBanner = invoice.discount > 0 && invoice.promoName.isNotBlank()
+        val promoNote = if (hasPromoBanner) {
+            settings.promoFooterAr.ifBlank { "تم تطبيق ${invoice.promoName} — أهلاً بكِ في $clinicName" }
+        } else ""
+        val promoLines = if (promoNote.isNotBlank()) wrapCanvasText(promoPaint, promoNote, contentW - 36f) else emptyList()
+        val footerLines = wrapCanvasText(addrPaint, footerText, contentW - 20f)
+
+        // Exact dynamic height — ZERO wasted blank space
+        val headerH = 148f + addrLines.size * 30f + (if (phoneText.isNotBlank()) 30f else 0f) + (if (invoice.isRefunded) 42f else 0f)
+        val metaH = 132f
+        val tableHeaderH = 54f
+        val itemsH = measuredItems.sumOf { (_, lines) -> (38 + lines.size * 32) }.toFloat().coerceAtLeast(56f)
+        val hasSubOrDisc = invoice.discount > 0
+        val totalsRows = (if (hasSubOrDisc) 2 else 0) + 3 + (if (invoice.remainingAmount > 0.01) 1 else 0)
+        val totalsBoxH = 44f + totalsRows * 42f + 18f
+        val notesH = if (invoice.notes.isNotBlank()) 48f else 0f
+        val promoBoxH = if (promoLines.isNotEmpty()) 36f + promoLines.size * 30f + 16f else 0f
+        val footerH = 34f + footerLines.size * 28f + 32f
+
+        val cardH = headerH + 24f + metaH + 28f + tableHeaderH + itemsH + 22f + totalsBoxH + notesH + promoBoxH + footerH
+        val totalHeight = (outerPad * 2f + cardH).toInt()
+
+        val bmp = Bitmap.createBitmap(width, totalHeight, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+
+        // Soft warm alabaster outer background
+        c.drawColor(Color.parseColor("#F6F2F4"))
+
+        // Rounded white card
+        val cardRect = RectF(cardX, outerPad, cardX + cardW, outerPad + cardH)
+        val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+        c.drawRoundRect(cardRect, 30f, 30f, cardPaint)
+
+        // Clip inside rounded card for top header band
+        c.save()
+        val clipPath = android.graphics.Path().apply { addRoundRect(cardRect, 30f, 30f, android.graphics.Path.Direction.CW) }
+        c.clipPath(clipPath)
+
+        // Header soft Peony band + top accent stripe
+        c.drawRect(cardX, outerPad, cardX + cardW, outerPad + headerH, Paint().apply { color = Color.parseColor("#FDF6F8") })
+        c.drawRect(cardX, outerPad, cardX + cardW, outerPad + 11f, Paint().apply { color = peony })
+        c.drawLine(cardX, outerPad + headerH, cardX + cardW, outerPad + headerH, Paint().apply { color = Color.parseColor("#F1E2E8"); strokeWidth = 2f })
+
+        var y = outerPad + 82f
         val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = plum
-            textSize = 46f
+            textSize = 58f
             typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD_ITALIC)
             textAlign = Paint.Align.CENTER
         }
-        c.drawText(settings.clinicName.ifBlank { "jBeauty" }, width / 2f, 72f, brandPaint)
+        c.drawText(clinicName, width / 2f, y, brandPaint)
 
-        val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = muted
-            textSize = 22f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.CENTER
+        y += 38f
+        c.drawText(
+            "د. جومانه",
+            width / 2f,
+            y,
+            Paint(addrPaint).apply { color = Color.parseColor("#6D545E"); textSize = 23f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) }
+        )
+
+        addrLines.forEach { line ->
+            y += 30f
+            c.drawText(line, width / 2f, y, addrPaint)
         }
-        c.drawText("د. جومانه • ${settings.addressAr.ifBlank { settings.taglineAr }}", width / 2f, 110f, subPaint)
-        if (settings.phone.isNotBlank()) {
-            c.drawText(settings.phone, width / 2f, 140f, subPaint.apply { textSize = 19f })
+        if (phoneText.isNotBlank()) {
+            y += 30f
+            c.drawText(phoneText, width / 2f, y, Paint(addrPaint).apply { typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) })
+        }
+        if (invoice.isRefunded) {
+            y += 36f
+            val badgeR = RectF(width / 2f - 80f, y - 24f, width / 2f + 80f, y + 12f)
+            c.drawRoundRect(badgeR, 18f, 18f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FFF1F3") })
+            c.drawText("فاتورة مرتجعة", width / 2f, y + 2f, Paint(promoPaint).apply { color = rose; textSize = 19f })
         }
 
-        val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = border
-            strokeWidth = 2f
-        }
-        var y = 198f
+        // Structured 2-column Metadata Box
+        y = outerPad + headerH + 24f
+        val metaRect = RectF(contentX, y, contentX + contentW, y + metaH)
+        c.drawRoundRect(metaRect, 20f, 20f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FAF7F8") })
+        c.drawRoundRect(metaRect, 20f, 20f, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.parseColor("#EFE6E9"); strokeWidth = 2f })
 
-        val rightBold = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = dark
-            textSize = 24f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.RIGHT
+        val metaRight = contentX + contentW - 24f
+        val metaLeft = contentX + 24f
+        val labelRight = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#8B767F"); textSize = 19f; textAlign = Paint.Align.RIGHT }
+        val labelLeft = Paint(labelRight).apply { textAlign = Paint.Align.LEFT }
+
+        c.drawText("رقم الفاتورة", metaRight, y + 32f, labelRight)
+        c.drawText("التاريخ", metaLeft, y + 32f, labelLeft)
+
+        c.drawText(invoice.invoiceNo, metaRight, y + 62f, Paint(itemPaint).apply { color = plum; textSize = 23f })
+        c.drawText(formatDateTimeShort(invoice.createdAt), metaLeft, y + 62f, Paint(labelLeft).apply { color = softText; textSize = 20f; typeface = Typeface.DEFAULT_BOLD })
+
+        val clientNameStr = invoice.clientName.ifBlank { "عميل العيادة" }
+        c.drawText("العميلة: $clientNameStr", metaRight, y + 106f, Paint(itemPaint).apply { color = dark; textSize = 22f })
+        if (invoice.clientPhone.isNotBlank()) {
+            c.drawText(invoice.clientPhone, metaLeft, y + 106f, Paint(labelLeft).apply { color = softText; textSize = 20f; typeface = Typeface.DEFAULT_BOLD })
         }
-        val rightMuted = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = muted
-            textSize = 21f
-            textAlign = Paint.Align.RIGHT
-        }
-        val leftBold = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = dark
+
+        // Services Table Header
+        y += metaH + 28f
+        val thRect = RectF(contentX, y, contentX + contentW, y + 48f)
+        c.drawRoundRect(thRect, 14f, 14f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F7F1F3") })
+        c.drawText("الخدمة / الجلسة", contentX + contentW - 20f, y + 31f, Paint(labelRight).apply { color = Color.parseColor("#735D66"); textSize = 20f; typeface = Typeface.DEFAULT_BOLD })
+        c.drawText("المبلغ", contentX + 20f, y + 31f, Paint(labelLeft).apply { color = Color.parseColor("#735D66"); textSize = 20f; typeface = Typeface.DEFAULT_BOLD })
+
+        y += tableHeaderH
+
+        // Services Rows
+        val linePaint = Paint().apply { color = Color.parseColor("#F2EAED"); strokeWidth = 2f }
+        val pricePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = plum
             textSize = 23f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.LEFT
         }
-
-        // Invoice metadata
-        c.drawText("فاتورة رقم: ${invoice.invoiceNo}", width - pad, y, rightBold)
-        c.drawText(formatDateTimeShort(invoice.createdAt), pad, y, Paint(rightMuted).apply { textAlign = Paint.Align.LEFT })
-        y += 38f
-
-        val clientLabel = invoice.clientName.ifBlank { "عميل العيادة" }
-        c.drawText("العميلة: $clientLabel", width - pad, y, rightMuted)
-        if (invoice.clientPhone.isNotBlank()) {
-            c.drawText(invoice.clientPhone, pad, y, Paint(rightMuted).apply { textAlign = Paint.Align.LEFT })
+        measuredItems.forEachIndexed { idx, (item, lines) ->
+            val rowH = 38f + lines.size * 32f
+            lines.forEachIndexed { lIdx, line ->
+                c.drawText(line, rightEdge - 16f, y + 32f + lIdx * 32f, itemPaint)
+            }
+            c.drawText(formatMoney(item.lineTotal), leftEdge + 16f, y + 32f, pricePaint)
+            y += rowH
+            if (idx < measuredItems.lastIndex) {
+                c.drawLine(contentX + 12f, y - 6f, contentX + contentW - 12f, y - 6f, linePaint)
+            }
         }
-        y += 28f
-        c.drawLine(pad, y, width - pad, y, dividerPaint)
-        y += 38f
 
-        // Items
-        c.drawText("الخدمة / الجلسة", width - pad, y, Paint(rightMuted).apply { typeface = Typeface.DEFAULT_BOLD })
-        c.drawText("الإجمالي", pad, y, Paint(rightMuted).apply { textAlign = Paint.Align.LEFT; typeface = Typeface.DEFAULT_BOLD })
+        // Rounded Totals Summary Box
         y += 18f
-        c.drawLine(pad, y, width - pad, y, dividerPaint)
-        y += 36f
+        val totRect = RectF(contentX, y, contentX + contentW, y + totalsBoxH)
+        c.drawRoundRect(totRect, 22f, 22f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FDF6F8") })
+        c.drawRoundRect(totRect, 22f, 22f, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.parseColor("#F4D8E2"); strokeWidth = 2f })
 
-        invoice.items.forEach { item ->
-            val name = item.nameAr.ifBlank { item.nameEn }
-            val qtyPrefix = if (item.qty > 1) "${item.qty} × " else ""
-            c.drawText("$qtyPrefix$name", width - pad, y, rightBold.apply { textSize = 23f })
-            c.drawText(formatMoney(item.lineTotal), pad, y, leftBold)
-            y += 48f
+        var ty = y + 42f
+        val tRight = contentX + contentW - 24f
+        val tLeft = contentX + 24f
+
+        fun drawSumRow(lbl: String, value: String, bold: Boolean, size: Float, lblCol: Int, valCol: Int) {
+            val tf = Typeface.create(Typeface.DEFAULT, if (bold) Typeface.BOLD else Typeface.NORMAL)
+            c.drawText(lbl, tRight, ty, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = lblCol; textSize = size; typeface = tf; textAlign = Paint.Align.RIGHT })
+            c.drawText(value, tLeft, ty, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = valCol; textSize = size; typeface = tf; textAlign = Paint.Align.LEFT })
+            ty += 42f
         }
 
-        c.drawLine(pad, y - 10f, width - pad, y - 10f, dividerPaint)
-        y += 30f
-
-        // Totals box
-        if (invoice.discount > 0) {
-            c.drawText("المجموع", width - pad, y, rightMuted)
-            c.drawText(formatMoney(invoice.subtotal), pad, y, Paint(leftBold).apply { color = muted })
-            y += lineH
+        if (hasSubOrDisc) {
+            drawSumRow("المجموع", formatMoney(invoice.subtotal), false, 21f, muted, softText)
             val discLabel = if (invoice.promoName.isNotBlank()) {
                 val pctStr = if (invoice.promoPercent > 0) " ${invoice.promoPercent.toInt()}%" else ""
                 "الخصم (${invoice.promoName}$pctStr)"
             } else "الخصم"
-            c.drawText(discLabel, width - pad, y, Paint(rightBold).apply { color = plum; textSize = 21f })
-            c.drawText("- ${formatMoney(invoice.discount)}", pad, y, Paint(leftBold).apply { color = Color.parseColor("#BE123C") })
-            y += lineH
+            drawSumRow(discLabel, "- ${formatMoney(invoice.discount)}", true, 21f, plum, rose)
+            c.drawLine(contentX + 24f, ty - 24f, contentX + contentW - 24f, ty - 24f, Paint().apply { color = Color.parseColor("#EBD2DC"); strokeWidth = 2f })
+            ty += 8f
         }
 
-        val totalRect = RectF(pad - 8f, y - 32f, width - pad + 8f, y + 22f)
-        c.drawRoundRect(totalRect, 14f, 14f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FDF3F6") })
-        c.drawText("الإجمالي النهائي", width - pad - 6f, y + 4f, Paint(rightBold).apply { color = plum; textSize = 27f })
-        c.drawText(formatMoney(invoice.total), pad + 6f, y + 4f, Paint(leftBold).apply { color = plum; textSize = 27f })
-        y += 56f
-
-        // Paid / Remaining
-        c.drawText("المدفوع (${paymentMethodLabel(invoice.paymentMethod)})", width - pad, y, rightBold.apply { color = Color.parseColor("#166534"); textSize = 22f })
-        c.drawText(formatMoney(invoice.paidAmount), pad, y, Paint(leftBold).apply { color = Color.parseColor("#166534") })
-        y += 34f
-
-        if (invoice.payments.size > 1) {
-            invoice.payments.forEach { p ->
-                c.drawText("• ${paymentMethodLabel(p.method)}", width - pad - 12f, y, rightMuted.apply { textSize = 20f })
-                c.drawText(formatMoney(p.amount), pad, y, Paint(rightMuted).apply { textAlign = Paint.Align.LEFT; textSize = 20f })
-                y += 30f
-            }
-        }
-
+        drawSumRow("الإجمالي النهائي", formatMoney(invoice.total), true, 27f, plum, plum)
+        drawSumRow("المدفوع", formatMoney(invoice.paidAmount), true, 23f, emerald, emerald)
+        drawSumRow("طريقة الدفع", paymentSummaryText, false, 21f, muted, plum)
         if (invoice.remainingAmount > 0.01) {
-            c.drawText("المتبقي", width - pad, y, rightBold.apply { color = Color.parseColor("#BE123C"); textSize = 22f })
-            c.drawText(formatMoney(invoice.remainingAmount), pad, y, Paint(leftBold).apply { color = Color.parseColor("#BE123C") })
-            y += 36f
+            drawSumRow("المتبقي", formatMoney(invoice.remainingAmount), true, 23f, rose, rose)
         }
 
-        if (invoice.isRefunded) {
-            c.drawText("حالة الفاتورة: مرتجعة", width - pad, y, rightBold.apply { color = Color.parseColor("#BE123C") })
-            y += 34f
-        }
+        y += totalsBoxH
 
         if (invoice.notes.isNotBlank()) {
-            c.drawText("ملاحظة: ${invoice.notes}", width - pad, y, rightMuted)
             y += 36f
+            c.drawText("ملاحظة: ${invoice.notes}", width / 2f, y, Paint(addrPaint).apply { color = softText })
         }
 
-        if (hasPromoBanner) {
-            val promoNote = settings.promoFooterAr.ifBlank {
-                "تم تطبيق ${invoice.promoName} — أهلاً بكِ في ${settings.clinicName.ifBlank { "jBeauty" }}"
+        if (promoLines.isNotEmpty()) {
+            y += 24f
+            val pBoxH = 26f + promoLines.size * 30f
+            val pRect = RectF(contentX, y, contentX + contentW, y + pBoxH)
+            c.drawRoundRect(pRect, 16f, 16f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FDF2F6") })
+            c.drawRoundRect(pRect, 16f, 16f, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = peony; strokeWidth = 2f })
+            promoLines.forEachIndexed { i, line ->
+                c.drawText(line, width / 2f, y + 32f + i * 30f, promoPaint)
             }
-            val bannerRect = RectF(pad, (height - 122).toFloat(), width - pad, (height - 72).toFloat())
-            c.drawRoundRect(bannerRect, 12f, 12f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FDF3F6") })
-            c.drawText(promoNote, width / 2f, (height - 90).toFloat(), Paint(subPaint).apply { color = plum; textSize = 19f })
+            y += pBoxH + 8f
         }
 
-        // Footer
-        y = (height - 34).toFloat()
-        c.drawText(
-            settings.receiptFooterAr.ifBlank { "شكراً لزيارتك عيادة jBeauty" },
-            width / 2f,
-            y,
-            Paint(subPaint).apply { color = plum; textSize = 20f }
-        )
+        y += 34f
+        footerLines.forEachIndexed { i, line ->
+            c.drawText(line, width / 2f, y + i * 28f, Paint(addrPaint).apply { color = Color.parseColor("#8A767E"); typeface = Typeface.DEFAULT_BOLD })
+        }
+
+        c.restore()
+
+        // Crisp card outer border
+        c.drawRoundRect(cardRect, 30f, 30f, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = border; strokeWidth = 2f })
 
         return bmp
     }
