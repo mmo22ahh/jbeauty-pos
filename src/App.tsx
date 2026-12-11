@@ -26,14 +26,15 @@ import { ShiftsPage } from './pages/ShiftsPage';
 import { DailyAuditPage } from './pages/DailyAuditPage';
 import { InvoicesPage } from './pages/InvoicesPage';
 import { SettingsCatalogPage } from './pages/SettingsCatalogPage';
+import { SyncServerPage } from './pages/SyncServerPage';
 import { PublicBookingPage } from './pages/PublicBookingPage';
 
 export function App() {
   const [lang, setLang] = useState<Lang>('ar');
   const [page, setPage] = useState<PageKey>('pos');
   const [clientsTab, setClientsTab] = useState<'clients' | 'packages' | 'followups'>('clients');
-  const [ledgerTab, setLedgerTab] = useState<'daily' | 'invoices' | 'shifts' | 'reports'>('daily');
-  const [adminTab, setAdminTab] = useState<'catalog' | 'inventory' | 'staff'>('catalog');
+  const [ledgerTab, setLedgerTab] = useState<'daily' | 'shifts' | 'reports'>('daily');
+  const [adminTab, setAdminTab] = useState<'catalog' | 'inventory' | 'staff' | 'sync'>('catalog');
   const prevPendingRef = useRef<number | null>(null);
   const [role, setRole] = useState<UserRole>('admin');
   const [locked, setLocked] = useState(false);
@@ -51,6 +52,7 @@ export function App() {
   const [clients, setClients] = useState<Client[]>([]);
   const [lowStockCount, setLowStockCount] = useState(0);
   const [pendingBookingsCount, setPendingBookingsCount] = useState(0);
+  const [invoicesCount, setInvoicesCount] = useState(0);
   const [receiptInvoice, setReceiptInvoice] = useState<Invoice | null>(null);
   const [prefillAppointment, setPrefillAppointment] = useState<Appointment | null>(null);
 
@@ -88,6 +90,7 @@ export function App() {
     setStaff(data.staff);
     setClients(data.clients);
     setLowStockCount(data.lowStockCount || 0);
+    setInvoicesCount(data.invoicesCount || 0);
     const nextPending = data.pendingBookingsCount || 0;
     if (prevPendingRef.current !== null && nextPending > prevPendingRef.current) {
       notify(lang === 'ar' ? 'وصل حجز أونلاين جديد!' : 'New online booking received!');
@@ -150,6 +153,7 @@ export function App() {
         onToggleLang={toggleLang}
         shift={shift}
         settings={settings}
+        storageMode={storageMode}
         role={role}
         onOpenPinModal={() => {
           setPinInput('');
@@ -161,10 +165,15 @@ export function App() {
           setPinError('');
           setLocked(true);
         }}
+        onOpenSync={() => {
+          setAdminTab('sync');
+          setPage('settings');
+        }}
         canInstallPwa={!!deferredPrompt}
         onInstallPwa={handleInstallPwa}
         lowStockCount={lowStockCount}
         pendingBookingsCount={pendingBookingsCount}
+        invoicesCount={invoicesCount}
       />
 
       <main className={`main-content ${page === 'pos' ? 'pos-mode' : ''}`}>
@@ -180,6 +189,15 @@ export function App() {
             onRefreshBootstrap={loadBootstrap}
             onInvoiceCreated={(inv) => setReceiptInvoice(inv)}
             onNotify={notify}
+          />
+        )}
+
+        {page === 'invoices' && (
+          <InvoicesPage
+            lang={lang}
+            role={role}
+            onViewInvoice={(inv) => setReceiptInvoice(inv)}
+            onRefreshBootstrap={loadBootstrap}
           />
         )}
 
@@ -241,12 +259,6 @@ export function App() {
                 {lang === 'ar' ? 'الجرد اليومي والشهري' : 'Daily / Monthly Audit'}
               </button>
               <button
-                className={`subtab ${ledgerTab === 'invoices' ? 'active' : ''}`}
-                onClick={() => setLedgerTab('invoices')}
-              >
-                {lang === 'ar' ? 'سجل الفواتير' : 'All Invoices'}
-              </button>
-              <button
                 className={`subtab ${ledgerTab === 'shifts' ? 'active' : ''}`}
                 onClick={() => setLedgerTab('shifts')}
               >
@@ -264,14 +276,6 @@ export function App() {
                 lang={lang}
                 settings={settings}
                 onViewInvoice={(inv) => setReceiptInvoice(inv)}
-              />
-            )}
-            {ledgerTab === 'invoices' && (
-              <InvoicesPage
-                lang={lang}
-                role={role}
-                onViewInvoice={(inv) => setReceiptInvoice(inv)}
-                onRefreshBootstrap={loadBootstrap}
               />
             )}
             {ledgerTab === 'shifts' && (
@@ -305,6 +309,12 @@ export function App() {
               >
                 {lang === 'ar' ? 'الدكتورة والطاقم' : 'Doctor & Staff'}
               </button>
+              <button
+                className={`subtab ${adminTab === 'sync' ? 'active' : ''}`}
+                onClick={() => setAdminTab('sync')}
+              >
+                {lang === 'ar' ? 'لوكال / سيرفر ونسخ GitHub' : 'Local / Server & GitHub'}
+              </button>
             </div>
             {adminTab === 'catalog' && (
               <SettingsCatalogPage
@@ -320,6 +330,9 @@ export function App() {
             )}
             {adminTab === 'staff' && (
               <StaffPage lang={lang} onRefreshBootstrap={loadBootstrap} />
+            )}
+            {adminTab === 'sync' && (
+              <SyncServerPage lang={lang} onRefreshBootstrap={loadBootstrap} onNotify={notify} />
             )}
           </div>
         )}

@@ -57,12 +57,39 @@ export function InvoicesPage({ lang, role, onViewInvoice, onRefreshBootstrap }: 
     onViewInvoice(updated);
   };
 
+  const activeInvoices = invoices.filter((i) => !i.is_refunded);
+  const sumTotal = activeInvoices.reduce((s, i) => s + Number(i.total || 0), 0);
+  const sumPaid = activeInvoices.reduce((s, i) => s + Number(i.paid_amount || 0), 0);
+  const sumRemaining = activeInvoices.reduce((s, i) => s + Number(i.remaining_amount || 0), 0);
+
   return (
     <div>
       <div className="page-header">
         <div>
           <h2>{lang === 'ar' ? 'سجل الفواتير' : 'Invoices History'}</h2>
-          <p>{lang === 'ar' ? 'ابحث بأي رقم فاتورة أو اسم عميل أو موبايل، واطبع أو حصّل المتبقي' : 'Search by invoice #, client name or phone, reprint or collect due balances'}</p>
+          <p>{lang === 'ar' ? 'كل الفواتير الصادرة محفوظة هنا — ابحث برقم الفاتورة أو اسم العميل أو الموبايل، واطبع أو ابعت واتساب أو حصّل المتبقي' : 'All issued invoices are stored here — search by invoice #, client or phone, reprint, WhatsApp, or collect balances'}</p>
+        </div>
+        <button className="btn btn-secondary" onClick={() => load(search, status)}>
+          {lang === 'ar' ? 'تحديث القائمة' : 'Refresh'}
+        </button>
+      </div>
+
+      <div className="stats-grid" style={{ marginBottom: 16 }}>
+        <div className="stat-card">
+          <span className="stat-label">{lang === 'ar' ? 'عدد الفواتير' : 'Total Invoices'}</span>
+          <span className="stat-value tabular">{invoices.length}</span>
+        </div>
+        <div className="stat-card">
+          <span className="stat-label">{lang === 'ar' ? 'إجمالي المبيعات' : 'Total Billed'}</span>
+          <span className="stat-value tabular">{formatMoney(sumTotal, lang)}</span>
+        </div>
+        <div className="stat-card">
+          <span className="stat-label">{lang === 'ar' ? 'إجمالي المحصّل' : 'Collected'}</span>
+          <span className="stat-value tabular" style={{ color: 'var(--emerald)' }}>{formatMoney(sumPaid, lang)}</span>
+        </div>
+        <div className="stat-card">
+          <span className="stat-label">{lang === 'ar' ? 'متبقي عند العملاء' : 'Balance Due'}</span>
+          <span className="stat-value tabular" style={{ color: sumRemaining > 0 ? 'var(--rose)' : undefined }}>{formatMoney(sumRemaining, lang)}</span>
         </div>
       </div>
 

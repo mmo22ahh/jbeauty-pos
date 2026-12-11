@@ -114,4 +114,9 @@ export const api = {
   restoreBackup: (backup: any) =>
     request<any>('/admin/restore', { method: 'POST', body: JSON.stringify(backup) }),
   resetTransactions: () => request<any>('/admin/reset-transactions', { method: 'POST' }),
+  getSyncStatus: () => request<any>('/admin/sync-status'),
+  updateGithubConfig: (body: { enabled?: boolean; repoUrl?: string; branch?: string; token?: string }) =>
+    request<any>('/admin/github-config', { method: 'PUT', body: JSON.stringify(body) }),
+  triggerGithubSync: () => request<any>('/admin/github-sync', { method: 'POST' }),
+  restoreFromGithub: () => request<any>('/admin/github-restore', { method: 'POST' }),
 };

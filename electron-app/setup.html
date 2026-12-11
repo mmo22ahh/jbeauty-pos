@@ -80,13 +80,17 @@
 <body>
   <div class="card">
     <h1>jBeauty</h1>
-    <p>أدخل رابط سيرفر العيادة (Vercel) لربط برنامج الويندوز بقاعدة البيانات والحجز الأونلاين</p>
+    <p>اختر طريقة التشغيل: إما ربط جهاز الويندوز بالسيرفر السحابي (Vercel) أو بالسيرفر المحلي على واي فاي العيادة</p>
     <form id="f">
-      <label>رابط السيرفر (Server URL)</label>
+      <label>رابط السيرفر (Server / Local URL)</label>
       <input id="url" type="url" required placeholder="https://jbeauty-pos.vercel.app" value="https://jbeauty-pos.vercel.app" />
+      <div style="display:flex;gap:8px;margin-bottom:14px">
+        <button type="button" onclick="document.getElementById('url').value='http://127.0.0.1:3456'" style="background:#fdf2f6;color:#4a182b;border:1px solid #f4c9d6;font-size:0.8rem;padding:8px">تشغيل محلي (Local)</button>
+        <button type="button" onclick="document.getElementById('url').value='https://jbeauty-pos.vercel.app'" style="background:#fdf2f6;color:#4a182b;border:1px solid #f4c9d6;font-size:0.8rem;padding:8px">سيرفر أونلاين (Vercel)</button>
+      </div>
       <button type="submit">حفظ وتشغيل البرنامج</button>
     </form>
-    <div class="hint">تقدر تغيّر الرابط في أي وقت من القائمة فوق: إعدادات السيرفر</div>
+    <div class="hint">لو عايز تربط على واي فاي العيادة، انسخ رابط الشبكة من «لوكال / سيرفر ونسخ GitHub» والصقه هنا. وتقدر تغيّر الوضع في أي وقت من Ctrl+,</div>
   </div>
   <script>
     const { ipcRenderer } = require('electron');

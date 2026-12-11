@@ -1,7 +1,30 @@
 import express from 'express';
 import { dbAll, dbGet, dbRun, storageMode } from './db.mjs';
+import {
+  exportFullSnapshot,
+  getSyncStatus,
+  restoreFromGithub,
+  restoreSnapshot,
+  runBackupAndSync,
+  scheduleAutoBackup,
+} from './githubBackup.mjs';
 
 export const router = express.Router();
+
+// Auto-backup locally + push to GitHub after any successful data change
+router.use((req, res, next) => {
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+    const p = req.path || '';
+    if (!p.startsWith('/auth/') && !p.startsWith('/admin/github-')) {
+      res.on('finish', () => {
+        if (res.statusCode >= 200 && res.statusCode < 400) {
+          scheduleAutoBackup(`${req.method} ${p}`);
+        }
+      });
+    }
+  }
+  next();
+});
 
 const asyncHandler = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
@@ -63,7 +86,7 @@ async function getFullInvoice(id) {
 router.get(
   '/bootstrap',
   asyncHandler(async (_req, res) => {
-    const [shift, catalog, staff, clients, lowStockRow, pendingRow, settings] = await Promise.all([
+    const [shift, catalog, staff, clients, lowStockRow, pendingRow, invoicesRow, settings] = await Promise.all([
       getActiveShift(),
       dbAll(
         `SELECT c.*, inv.stock_qty as linked_stock_qty, inv.min_stock as linked_min_stock, inv.unit_ar as linked_unit_ar, inv.unit_en as linked_unit_en
@@ -82,8 +105,11 @@ router.get(
       ),
       dbGet('SELECT COUNT(*) as c FROM inventory_items WHERE stock_qty <= min_stock'),
       dbGet("SELECT COUNT(*) as c FROM appointments WHERE status = 'pending'"),
+      dbGet('SELECT COUNT(*) as c FROM invoices'),
       dbGet('SELECT * FROM clinic_settings WHERE id = 1'),
     ]);
+
+    const safeSettings = settings ? { ...settings, github_token: settings.github_token ? '***' : '' } : null;
 
     res.json({
       shift,
@@ -92,7 +118,8 @@ router.get(
       clients,
       lowStockCount: Number(lowStockRow?.c || 0),
       pendingBookingsCount: Number(pendingRow?.c || 0),
-      settings,
+      invoicesCount: Number(invoicesRow?.c || 0),
+      settings: safeSettings,
       storageMode,
     });
   })
@@ -101,7 +128,8 @@ router.get(
 router.get(
   '/settings',
   asyncHandler(async (_req, res) => {
-    res.json(await dbGet('SELECT * FROM clinic_settings WHERE id = 1'));
+    const s = await dbGet('SELECT * FROM clinic_settings WHERE id = 1');
+    res.json(s ? { ...s, github_token: s.github_token ? '***' : '' } : null);
   })
 );
 
@@ -1673,114 +1701,70 @@ router.get(
   })
 );
 
-// --- ADMIN BACKUP, RESTORE & RESET ---
+// --- ADMIN BACKUP, GITHUB AUTO-SYNC, RESTORE & RESET ---
+router.get(
+  '/admin/sync-status',
+  asyncHandler(async (_req, res) => {
+    res.json(await getSyncStatus());
+  })
+);
+
+router.put(
+  '/admin/github-config',
+  asyncHandler(async (req, res) => {
+    const cur = await dbGet('SELECT * FROM clinic_settings WHERE id = 1');
+    const enabled = req.body.enabled !== undefined ? (req.body.enabled ? 1 : 0) : cur?.github_backup_enabled ?? 1;
+    const repoUrl = req.body.repoUrl !== undefined ? String(req.body.repoUrl).trim() : cur?.github_repo_url ?? '';
+    const branch = req.body.branch !== undefined ? String(req.body.branch).trim() || 'data-backups' : cur?.github_branch ?? 'data-backups';
+    let token = cur?.github_token ?? '';
+    if (req.body.token !== undefined && req.body.token !== '***') {
+      token = String(req.body.token).trim();
+    }
+    await dbRun(
+      `UPDATE clinic_settings
+       SET github_backup_enabled = ?, github_repo_url = ?, github_branch = ?, github_token = ?
+       WHERE id = 1`,
+      [enabled, repoUrl, branch, token]
+    );
+    res.json(await getSyncStatus());
+  })
+);
+
+router.post(
+  '/admin/github-sync',
+  asyncHandler(async (_req, res) => {
+    const result = await runBackupAndSync({ manual: true, reason: 'manual' });
+    if (!result.ok) {
+      return res.status(500).json(result);
+    }
+    res.json(result);
+  })
+);
+
+router.post(
+  '/admin/github-restore',
+  asyncHandler(async (_req, res) => {
+    const result = await restoreFromGithub();
+    res.json(result);
+  })
+);
+
 router.get(
   '/admin/backup',
   asyncHandler(async (_req, res) => {
-    const [
-      clinic_settings,
-      staff,
-      inventory_items,
-      catalog,
-      clients,
-      shifts,
-      invoices,
-      invoice_items,
-      invoice_payments,
-      client_packages,
-      session_redemptions,
-      appointments,
-      expenses,
-      treasury_movements,
-      clinical_records,
-      inventory_logs,
-    ] = await Promise.all([
-      dbAll('SELECT * FROM clinic_settings'),
-      dbAll('SELECT * FROM staff'),
-      dbAll('SELECT * FROM inventory_items'),
-      dbAll('SELECT * FROM catalog'),
-      dbAll('SELECT * FROM clients'),
-      dbAll('SELECT * FROM shifts'),
-      dbAll('SELECT * FROM invoices'),
-      dbAll('SELECT * FROM invoice_items'),
-      dbAll('SELECT * FROM invoice_payments'),
-      dbAll('SELECT * FROM client_packages'),
-      dbAll('SELECT * FROM session_redemptions'),
-      dbAll('SELECT * FROM appointments'),
-      dbAll('SELECT * FROM expenses'),
-      dbAll('SELECT * FROM treasury_movements'),
-      dbAll('SELECT * FROM clinical_records'),
-      dbAll('SELECT * FROM inventory_logs'),
-    ]);
-
-    res.json({
-      version: 3,
-      exported_at: new Date().toISOString(),
-      clinic_settings,
-      staff,
-      inventory_items,
-      catalog,
-      clients,
-      shifts,
-      invoices,
-      invoice_items,
-      invoice_payments,
-      client_packages,
-      session_redemptions,
-      appointments,
-      expenses,
-      treasury_movements,
-      clinical_records,
-      inventory_logs,
-    });
+    res.json(await exportFullSnapshot());
   })
 );
 
 router.post(
   '/admin/restore',
   asyncHandler(async (req, res) => {
-    const b = req.body;
-    if (!b || typeof b !== 'object' || !Array.isArray(b.catalog) || !Array.isArray(b.staff)) {
-      return res.status(400).json({ error: 'Invalid backup file format' });
+    try {
+      await restoreSnapshot(req.body);
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(400).json({ error: err?.message || 'Invalid backup file format' });
     }
-
-    const tablesInDeleteOrder = [
-      'clinical_records',
-      'inventory_logs',
-      'session_redemptions',
-      'client_packages',
-      'invoice_payments',
-      'invoice_items',
-      'appointments',
-      'invoices',
-      'expenses',
-      'treasury_movements',
-      'shifts',
-      'clients',
-      'catalog',
-      'inventory_items',
-      'staff',
-      'clinic_settings',
-    ];
-    const tablesInInsertOrder = [...tablesInDeleteOrder].reverse();
-
-    for (const tbl of tablesInDeleteOrder) {
-      await dbRun(`DELETE FROM ${tbl}`);
-    }
-    for (const tbl of tablesInInsertOrder) {
-      const rows = Array.isArray(b[tbl]) ? b[tbl] : [];
-      if (rows.length === 0) continue;
-      const tableCols = (await dbAll(`PRAGMA table_info(${tbl})`)).map((c) => c.name);
-      for (const row of rows) {
-        const keys = Object.keys(row).filter((k) => tableCols.includes(k));
-        if (keys.length === 0) continue;
-        const placeholders = keys.map(() => '?').join(', ');
-        const values = keys.map((k) => row[k]);
-        await dbRun(`INSERT INTO ${tbl} (${keys.join(', ')}) VALUES (${placeholders})`, values);
-      }
-    }
-
-    res.json({ ok: true });
   })
 );
 

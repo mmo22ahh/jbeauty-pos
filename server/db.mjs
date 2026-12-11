@@ -11,6 +11,7 @@ const tursoToken = (process.env.TURSO_AUTH_TOKEN || '').trim();
 const useTurso = Boolean(tursoUrl);
 
 export const storageMode = useTurso ? 'turso' : process.env.VERCEL ? 'ephemeral' : 'local';
+export let activeDbPath = useTurso ? tursoUrl : '';
 
 let libsqlClient = null;
 let localDb = null;
@@ -32,6 +33,7 @@ if (useTurso) {
     if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
     dbPath = path.join(dataDir, 'lumina-clinic.db');
   }
+  activeDbPath = dbPath;
   localDb = new DatabaseSync(dbPath);
   localDb.exec('PRAGMA foreign_keys = ON;');
   localDb.exec('PRAGMA journal_mode = WAL;');
@@ -344,6 +346,12 @@ export function ensureReady() {
       await safeAlter("ALTER TABLE clients ADD COLUMN skin_type TEXT DEFAULT ''");
       await safeAlter("ALTER TABLE clients ADD COLUMN medical_alerts TEXT DEFAULT ''");
       await safeAlter('ALTER TABLE catalog ADD COLUMN duration_min INTEGER NOT NULL DEFAULT 45');
+      await safeAlter('ALTER TABLE clinic_settings ADD COLUMN github_backup_enabled INTEGER NOT NULL DEFAULT 1');
+      await safeAlter("ALTER TABLE clinic_settings ADD COLUMN github_repo_url TEXT NOT NULL DEFAULT ''");
+      await safeAlter("ALTER TABLE clinic_settings ADD COLUMN github_branch TEXT NOT NULL DEFAULT 'data-backups'");
+      await safeAlter("ALTER TABLE clinic_settings ADD COLUMN github_token TEXT NOT NULL DEFAULT ''");
+      await safeAlter("ALTER TABLE clinic_settings ADD COLUMN last_backup_at TEXT NOT NULL DEFAULT ''");
+      await safeAlter("ALTER TABLE clinic_settings ADD COLUMN last_backup_status TEXT NOT NULL DEFAULT ''");
       await seedIfEmpty();
     })();
   }

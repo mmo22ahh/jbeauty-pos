@@ -17,6 +17,11 @@ export interface ClinicSettings {
   closed_days?: string;
   admin_pin: string;
   cashier_pin: string;
+  github_backup_enabled?: number;
+  github_repo_url?: string;
+  github_branch?: string;
+  last_backup_at?: string;
+  last_backup_status?: string;
 }
 
 export type PaymentMethod = 'cash' | 'visa' | 'instapay' | 'wallet';
