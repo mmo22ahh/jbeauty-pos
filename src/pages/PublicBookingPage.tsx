@@ -360,10 +360,19 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
                 {step === 1 && (
                   <div key="step-1" className="book-step-anim" style={{ display: 'grid', gap: 16 }}>
                     {categories.length > 1 && (
-                      <div className="pills" style={{ justifyContent: 'center' }}>
+                      <div
+                        className="pills"
+                        style={{
+                          flexWrap: 'nowrap',
+                          overflowX: 'auto',
+                          paddingBottom: 4,
+                          scrollbarWidth: 'none',
+                        }}
+                      >
                         <button
                           type="button"
                           className={`pill ${selectedCategory === 'all' ? 'active' : ''}`}
+                          style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
                           onClick={() => setSelectedCategory('all')}
                         >
                           {isRtl ? 'الكل' : 'All'}
@@ -373,6 +382,7 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
                             key={key}
                             type="button"
                             className={`pill ${selectedCategory === key ? 'active' : ''}`}
+                            style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
                             onClick={() => setSelectedCategory(key)}
                           >
                             {label}
