@@ -33,7 +33,6 @@ import { DailyAuditPage } from './pages/DailyAuditPage';
 import { LedgerPage } from './pages/LedgerPage';
 import { InvoicesPage } from './pages/InvoicesPage';
 import { SettingsCatalogPage } from './pages/SettingsCatalogPage';
-import { SyncServerPage } from './pages/SyncServerPage';
 import { PublicBookingPage } from './pages/PublicBookingPage';
 
 export function App() {
@@ -41,7 +40,7 @@ export function App() {
   const [page, setPage] = useState<PageKey>('pos');
   const [clientsTab, setClientsTab] = useState<'clients' | 'packages' | 'followups'>('clients');
   const [ledgerTab, setLedgerTab] = useState<'ledger' | 'daily' | 'shifts' | 'reports'>('ledger');
-  const [adminTab, setAdminTab] = useState<'catalog' | 'inventory' | 'staff' | 'sync'>('catalog');
+  const [adminTab, setAdminTab] = useState<'catalog' | 'inventory' | 'staff'>('catalog');
   const prevPendingRef = useRef<number | null>(null);
   const appVersionRef = useRef<string | null>(null);
   const updatingRef = useRef(false);
@@ -242,7 +241,7 @@ export function App() {
           setLocked(true);
         }}
         onOpenSync={() => {
-          setAdminTab('sync');
+          setAdminTab('catalog');
           setPage('settings');
         }}
         canInstallPwa={!!deferredPrompt}
@@ -445,12 +444,6 @@ export function App() {
               >
                 {lang === 'ar' ? 'الدكتورة والطاقم' : 'Doctor & Staff'}
               </button>
-              <button
-                className={`subtab ${adminTab === 'sync' ? 'active' : ''}`}
-                onClick={() => setAdminTab('sync')}
-              >
-                {lang === 'ar' ? 'لوكال / سيرفر ونسخ GitHub' : 'Local / Server & GitHub'}
-              </button>
             </div>
             {adminTab === 'catalog' && (
               <SettingsCatalogPage
@@ -466,9 +459,6 @@ export function App() {
             )}
             {adminTab === 'staff' && (
               <StaffPage lang={lang} onRefreshBootstrap={loadBootstrap} />
-            )}
-            {adminTab === 'sync' && (
-              <SyncServerPage lang={lang} onRefreshBootstrap={loadBootstrap} onNotify={notify} />
             )}
           </div>
         )}

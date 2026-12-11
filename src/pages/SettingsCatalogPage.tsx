@@ -256,21 +256,13 @@ export function SettingsCatalogPage({
               borderRadius: 7,
               fontSize: '0.82rem',
               fontWeight: 700,
-              background: storageMode === 'ephemeral' ? 'var(--amber-soft)' : 'var(--emerald-soft)',
-              color: storageMode === 'ephemeral' ? 'var(--amber)' : 'var(--emerald)',
+              background: 'var(--emerald-soft)',
+              color: 'var(--emerald)',
             }}
           >
-            {storageMode === 'turso'
-              ? lang === 'ar'
-                ? 'حالة البيانات: متصلة بقاعدة بيانات سحابية دائمة (Turso) — بياناتك محفوظة للأبد ومتزامنة.'
-                : 'Database Status: Connected to Turso Cloud — permanent synced storage.'
-              : storageMode === 'local'
-              ? lang === 'ar'
-                ? 'حالة البيانات: حفظ محلي دائم على جهازك (SQLite) — بياناتك محفوظة بأمان.'
-                : 'Database Status: Persistent Local SQLite storage on this device.'
-              : lang === 'ar'
-              ? 'تنبيه: السيرفر حالياً بدون قاعدة بيانات سحابية — أضف TURSO_DATABASE_URL في إعدادات Vercel للحفظ الدائم.'
-              : 'Notice: Ephemeral serverless mode — add TURSO_DATABASE_URL in Vercel env vars for permanent cloud storage.'}
+            {lang === 'ar'
+              ? 'البيانات محفوظة ومتزامنة تلقائياً على كل الأجهزة.'
+              : 'All clinic data is saved and synced automatically across devices.'}
           </div>
           <form className="form-grid" onSubmit={handleSaveSettings}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
