@@ -30,6 +30,7 @@ fun ReceiptDialog(
     invoice: Invoice,
     settings: ClinicSettings,
     api: ApiClient,
+    isAdmin: Boolean = true,
     onDismiss: () -> Unit,
     onChanged: (Invoice?) -> Unit, // null = deleted
 ) {
@@ -499,7 +500,7 @@ fun ReceiptDialog(
                                 Text("تحصيل متبقي", color = JBeautyColors.Emerald)
                             }
                         }
-                        if (!current.isRefunded) {
+                        if (isAdmin && !current.isRefunded) {
                             OutlinedButton(
                                 onClick = { showRefundBox = !showRefundBox; editMode = false; showPayBox = false },
                                 shape = RoundedCornerShape(11.dp),
@@ -507,8 +508,10 @@ fun ReceiptDialog(
                                 Text("مرتجع", color = JBeautyColors.Rose)
                             }
                         }
-                        IconButton(onClick = { showDeleteConfirm = true }) {
-                            Icon(Icons.Default.DeleteOutline, contentDescription = "حذف", tint = JBeautyColors.Rose)
+                        if (isAdmin) {
+                            IconButton(onClick = { showDeleteConfirm = true }) {
+                                Icon(Icons.Default.DeleteOutline, contentDescription = "حذف", tint = JBeautyColors.Rose)
+                            }
                         }
                     }
                 }

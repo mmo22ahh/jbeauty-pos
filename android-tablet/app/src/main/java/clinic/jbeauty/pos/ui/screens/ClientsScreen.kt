@@ -1,5 +1,6 @@
 package clinic.jbeauty.pos.ui.screens
 
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -14,13 +15,16 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import clinic.jbeauty.pos.data.*
 import clinic.jbeauty.pos.ui.components.CompactActionButton
+import clinic.jbeauty.pos.ui.components.CompactPill
 import clinic.jbeauty.pos.ui.components.CompactTextField
 import clinic.jbeauty.pos.ui.components.StatusBadge
 import clinic.jbeauty.pos.ui.theme.JBeautyColors
@@ -29,23 +33,38 @@ import kotlinx.coroutines.launch
 @Composable
 fun ClientsScreen(
     isTablet: Boolean,
+    isAdmin: Boolean = true,
     api: ApiClient,
     bootstrap: BootstrapData,
     refreshKey: Int,
     onOpenInvoice: (Invoice) -> Unit,
     onRefreshBootstrap: () -> Unit,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var subTab by remember { mutableStateOf("clients") }
     var query by remember { mutableStateOf("") }
     var clients by remember { mutableStateOf(bootstrap.clients) }
     var selectedClientId by remember { mutableStateOf<Int?>(null) }
     var details by remember { mutableStateOf<ClientDetails?>(null) }
     var loadingDetails by remember { mutableStateOf(false) }
 
+    var allPackages by remember { mutableStateOf<List<ClientPackage>>(emptyList()) }
+    var followups by remember { mutableStateOf<List<FollowupRecord>>(emptyList()) }
+    var rebookingDue by remember { mutableStateOf<List<RebookingDueClient>>(emptyList()) }
+
     var showAddClient by remember { mutableStateOf(false) }
     var editingClient by remember { mutableStateOf<Client?>(null) }
     var showAddClinical by remember { mutableStateOf(false) }
     var deletingClient by remember { mutableStateOf<Client?>(null) }
+
+    fun loadPackagesAndFollowups() {
+        scope.launch {
+            try { allPackages = api.getPackages() } catch (_: Exception) {}
+            try { followups = api.getFollowups() } catch (_: Exception) {}
+            try { rebookingDue = api.getRebookingDue() } catch (_: Exception) {}
+        }
+    }
 
     fun loadClients() {
         scope.launch {
@@ -69,7 +88,10 @@ fun ClientsScreen(
         }
     }
 
-    LaunchedEffect(refreshKey) { loadClients() }
+    LaunchedEffect(refreshKey, subTab) {
+        loadClients()
+        if (subTab != "clients") loadPackagesAndFollowups()
+    }
 
     val listPane: @Composable (Modifier) -> Unit = { mod ->
         Column(modifier = mod, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -174,8 +196,10 @@ fun ClientsScreen(
                             IconButton(onClick = { editingClient = d.client }, modifier = Modifier.size(34.dp)) {
                                 Icon(Icons.Default.Edit, contentDescription = "تعديل", tint = JBeautyColors.Plum, modifier = Modifier.size(18.dp))
                             }
-                            IconButton(onClick = { deletingClient = d.client }, modifier = Modifier.size(34.dp)) {
-                                Icon(Icons.Default.DeleteOutline, contentDescription = "حذف", tint = JBeautyColors.Rose, modifier = Modifier.size(18.dp))
+                            if (isAdmin) {
+                                IconButton(onClick = { deletingClient = d.client }, modifier = Modifier.size(34.dp)) {
+                                    Icon(Icons.Default.DeleteOutline, contentDescription = "حذف", tint = JBeautyColors.Rose, modifier = Modifier.size(18.dp))
+                                }
                             }
                         }
                     }
@@ -266,14 +290,213 @@ fun ClientsScreen(
         }
     }
 
-    if (isTablet) {
-        Row(modifier = Modifier.fillMaxSize().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            listPane(Modifier.weight(1f).fillMaxHeight())
-            detailPane(Modifier.weight(1.2f).fillMaxHeight())
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            listOf(
+                "clients" to "العملاء والملف الطبي",
+                "packages" to "باقات الجلسات",
+                "followups" to "المتابعات وتذكير العودة",
+            ).forEach { (k, lbl) ->
+                CompactPill(label = lbl, selected = subTab == k, onClick = { subTab = k })
+            }
         }
-    } else {
-        Box(modifier = Modifier.fillMaxSize().padding(10.dp)) {
-            if (selectedClientId != null) detailPane(Modifier.fillMaxSize()) else listPane(Modifier.fillMaxSize())
+
+        when (subTab) {
+            "clients" -> {
+                if (isTablet) {
+                    Row(modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        listPane(Modifier.weight(1f).fillMaxHeight())
+                        detailPane(Modifier.weight(1.2f).fillMaxHeight())
+                    }
+                } else {
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(10.dp)) {
+                        if (selectedClientId != null) detailPane(Modifier.fillMaxSize()) else listPane(Modifier.fillMaxSize())
+                    }
+                }
+            }
+            "packages" -> {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (allPackages.isEmpty()) {
+                        item {
+                            Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                                Text("لا توجد باقات جلسات مسجلة بعد — تُنشأ تلقائياً عند بيع أي باقة من الكاشير.", color = JBeautyColors.TextMuted, fontSize = 13.sp)
+                            }
+                        }
+                    } else {
+                        items(allPackages, key = { it.id }) { pkg ->
+                            val rem = (pkg.totalSessions - pkg.usedSessions).coerceAtLeast(0)
+                            val pct = if (pkg.totalSessions > 0) pkg.usedSessions.toFloat() / pkg.totalSessions.toFloat() else 0f
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color.White,
+                                border = BorderStroke(1.dp, JBeautyColors.Border),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(pkg.packageNameAr, fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp, color = JBeautyColors.Plum)
+                                            Text("${pkg.clientName} • ${pkg.clientPhone}", fontSize = 11.5.sp, color = JBeautyColors.TextSecondary)
+                                        }
+                                        StatusBadge(
+                                            text = if (rem > 0) "متبقي $rem جلسات" else "مكتملة",
+                                            bg = if (rem > 0) JBeautyColors.EmeraldSoft else JBeautyColors.PeonySoft,
+                                            fg = if (rem > 0) JBeautyColors.Emerald else JBeautyColors.Plum,
+                                        )
+                                    }
+                                    LinearProgressIndicator(
+                                        progress = { pct.coerceIn(0f, 1f) },
+                                        color = JBeautyColors.Plum,
+                                        trackColor = JBeautyColors.PeonySoft,
+                                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(99.dp)),
+                                    )
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text("${pkg.usedSessions} / ${pkg.totalSessions} جلسات مستخدمة", fontSize = 11.5.sp, color = JBeautyColors.TextSecondary)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            if (pkg.usedSessions > 0) {
+                                                CompactActionButton(
+                                                    label = "تراجع",
+                                                    outlined = true,
+                                                    onClick = {
+                                                        scope.launch {
+                                                            try {
+                                                                api.undoPackageSession(pkg.id)
+                                                                loadPackagesAndFollowups()
+                                                                onRefreshBootstrap()
+                                                            } catch (e: Exception) {
+                                                                Toast.makeText(context, e.message ?: "تعذر التراجع", Toast.LENGTH_SHORT).show()
+                                                            }
+                                                        }
+                                                    },
+                                                )
+                                            }
+                                            if (rem > 0) {
+                                                CompactActionButton(
+                                                    label = "خصم جلسة",
+                                                    onClick = {
+                                                        scope.launch {
+                                                            try {
+                                                                api.redeemPackageSession(pkg.id, bootstrap.staff.firstOrNull()?.id)
+                                                                loadPackagesAndFollowups()
+                                                                onRefreshBootstrap()
+                                                                Toast.makeText(context, "تم خصم جلسة من ${pkg.packageNameAr}", Toast.LENGTH_SHORT).show()
+                                                            } catch (e: Exception) {
+                                                                Toast.makeText(context, e.message ?: "تعذر خصم الجلسة", Toast.LENGTH_SHORT).show()
+                                                            }
+                                                        }
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            else -> {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    item {
+                        Text("مواعيد المتابعة الطبية (${followups.size})", fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp, color = JBeautyColors.Plum)
+                    }
+                    if (followups.isEmpty()) {
+                        item {
+                            Text("لا توجد مواعيد متابعة طبية مسجلة بعد.", color = JBeautyColors.TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
+                        }
+                    } else {
+                        items(followups, key = { it.id }) { rec ->
+                            Surface(
+                                shape = RoundedCornerShape(11.dp),
+                                color = Color.White,
+                                border = BorderStroke(1.dp, JBeautyColors.Border),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(modifier = Modifier.padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("${rec.clientName} • ${rec.clientPhone}", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                        Text("${rec.procedureName} • المتابعة: ${rec.followupDate}", fontSize = 11.5.sp, color = JBeautyColors.TextSecondary)
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        CompactActionButton(
+                                            label = "واتساب",
+                                            outlined = true,
+                                            onClick = {
+                                                NativeShareUtils.openWhatsAppChat(
+                                                    context,
+                                                    rec.clientPhone,
+                                                    "أهلاً ${rec.clientName}، بنطمن عليكي من عيادة ${bootstrap.settings.clinicName} بعد جلسة ${rec.procedureName} وبنفكرك بميعاد المتابعة يوم ${rec.followupDate}. تحبي نأكدلك المعاد؟"
+                                                )
+                                            },
+                                        )
+                                        CompactActionButton(
+                                            label = if (rec.followupDone) "تمت ✓" else "تحديد كتم",
+                                            containerColor = if (rec.followupDone) JBeautyColors.Emerald else JBeautyColors.Plum,
+                                            onClick = {
+                                                scope.launch {
+                                                    try {
+                                                        api.toggleFollowupDone(rec.id, !rec.followupDone)
+                                                        loadPackagesAndFollowups()
+                                                    } catch (_: Exception) {}
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    item {
+                        Spacer(Modifier.height(6.dp))
+                        Text("تذكير بالعودة — عميلات مرّ 25+ يوم على آخر زيارة (${rebookingDue.size})", fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp, color = JBeautyColors.Plum)
+                    }
+                    if (rebookingDue.isEmpty()) {
+                        item {
+                            Text("كل العميلات زياراتهم قريبة أو لديهم حجوزات قادمة حالياً.", color = JBeautyColors.TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
+                        }
+                    } else {
+                        items(rebookingDue, key = { it.clientId }) { r ->
+                            Surface(
+                                shape = RoundedCornerShape(11.dp),
+                                color = Color.White,
+                                border = BorderStroke(1.dp, JBeautyColors.Border),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(modifier = Modifier.padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("${r.clientName} • ${r.clientPhone}", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                        Text("${r.lastServiceAr.ifBlank { "جلسة عناية" }} • آخر زيارة: ${r.lastVisit} (منذ ${r.daysSince} يوم)", fontSize = 11.5.sp, color = JBeautyColors.TextSecondary)
+                                    }
+                                    CompactActionButton(
+                                        label = "تذكير واتساب",
+                                        onClick = {
+                                            val svc = r.lastServiceAr.ifBlank { "جلسة العناية بالبشرة" }
+                                            NativeShareUtils.openWhatsAppChat(
+                                                context,
+                                                r.clientPhone,
+                                                "أهلاً ${r.clientName} 🩷 وحشتينا في عيادة ${bootstrap.settings.clinicName} (د. جومانه)! عدى حوالي ${r.daysSince} يوم على آخر جلسة ($svc)، تحبي نحجزلك معاد متابعة الأسبوع ده؟"
+                                            )
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 

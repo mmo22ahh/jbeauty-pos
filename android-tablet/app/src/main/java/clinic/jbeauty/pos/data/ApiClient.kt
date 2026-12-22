@@ -472,12 +472,136 @@ class ApiClient(private val context: Context) {
         sendJson("POST", "/clients/$clientId/clinical", body)
     }
 
+    suspend fun getPackages(): List<ClientPackage> {
+        return parseList(JSONArray(getJsonText("/packages")), ::parsePackage)
+    }
+
     suspend fun redeemPackageSession(packageId: Int, staffId: Int?, notes: String = "") {
         val body = JSONObject().apply {
             if (staffId != null) put("staff_id", staffId)
             put("notes", notes)
         }
         sendJson("POST", "/packages/$packageId/redeem", body, allowOfflineQueue = false)
+    }
+
+    suspend fun undoPackageSession(packageId: Int) {
+        sendJson("POST", "/packages/$packageId/undo-session", JSONObject(), allowOfflineQueue = false)
+    }
+
+    suspend fun getFollowups(): List<FollowupRecord> {
+        return parseList(JSONArray(getJsonText("/followups"))) { o ->
+            FollowupRecord(
+                id = o.optInt("id"),
+                clientId = o.optInt("client_id"),
+                clientName = o.optString("client_name"),
+                clientPhone = o.optString("client_phone"),
+                procedureName = o.optString("procedure_name"),
+                treatedArea = o.optString("treated_area"),
+                followupDate = o.optString("followup_date"),
+                followupDone = o.optInt("followup_done", 0) == 1,
+            )
+        }
+    }
+
+    suspend fun toggleFollowupDone(clinicalId: Int, done: Boolean) {
+        val body = JSONObject().apply { put("done", done) }
+        sendJson("PATCH", "/clinical/$clinicalId/followup-done", body, allowOfflineQueue = false)
+    }
+
+    suspend fun getRebookingDue(): List<RebookingDueClient> {
+        return parseList(JSONArray(getJsonText("/rebooking-due"))) { o ->
+            RebookingDueClient(
+                clientId = o.optInt("client_id"),
+                clientName = o.optString("client_name"),
+                clientPhone = o.optString("client_phone"),
+                lastVisit = o.optString("last_visit"),
+                daysSince = o.optInt("days_since", 0),
+                visitsCount = o.optInt("visits_count", 1),
+                totalSpent = o.optDouble("total_spent", 0.0),
+                lastServiceAr = o.optString("last_service_ar"),
+            )
+        }
+    }
+
+    fun getHeldInvoices(): List<HeldInvoice> {
+        val raw = prefs.getString("held_invoices_json", null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<HeldInvoice>()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val cartArr = o.optJSONArray("cart") ?: JSONArray()
+                val cart = mutableListOf<CartLine>()
+                for (j in 0 until cartArr.length()) {
+                    val c = cartArr.getJSONObject(j)
+                    cart.add(
+                        CartLine(
+                            key = c.optString("key"),
+                            catalogId = if (c.isNull("catalogId")) null else c.optInt("catalogId"),
+                            itemType = c.optString("itemType", "service"),
+                            nameAr = c.optString("nameAr"),
+                            nameEn = c.optString("nameEn"),
+                            unitPrice = c.optDouble("unitPrice", 0.0),
+                            qty = c.optInt("qty", 1),
+                            staffId = if (c.isNull("staffId")) null else c.optInt("staffId"),
+                        )
+                    )
+                }
+                list.add(
+                    HeldInvoice(
+                        id = o.optString("id"),
+                        label = o.optString("label"),
+                        createdAt = o.optString("createdAt"),
+                        clientId = if (o.isNull("clientId")) null else o.optInt("clientId"),
+                        quickClientName = o.optString("quickClientName"),
+                        quickClientPhone = o.optString("quickClientPhone"),
+                        cart = cart,
+                        discountText = o.optString("discountText"),
+                        discountPercent = if (o.isNull("discountPercent")) null else o.optInt("discountPercent"),
+                        notes = o.optString("notes"),
+                    )
+                )
+            }
+            list
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun saveHeldInvoices(list: List<HeldInvoice>) {
+        val arr = JSONArray()
+        for (h in list) {
+            val cartArr = JSONArray()
+            for (c in h.cart) {
+                cartArr.put(
+                    JSONObject().apply {
+                        put("key", c.key)
+                        if (c.catalogId != null) put("catalogId", c.catalogId) else put("catalogId", JSONObject.NULL)
+                        put("itemType", c.itemType)
+                        put("nameAr", c.nameAr)
+                        put("nameEn", c.nameEn)
+                        put("unitPrice", c.unitPrice)
+                        put("qty", c.qty)
+                        if (c.staffId != null) put("staffId", c.staffId) else put("staffId", JSONObject.NULL)
+                    }
+                )
+            }
+            arr.put(
+                JSONObject().apply {
+                    put("id", h.id)
+                    put("label", h.label)
+                    put("createdAt", h.createdAt)
+                    if (h.clientId != null) put("clientId", h.clientId) else put("clientId", JSONObject.NULL)
+                    put("quickClientName", h.quickClientName)
+                    put("quickClientPhone", h.quickClientPhone)
+                    put("cart", cartArr)
+                    put("discountText", h.discountText)
+                    if (h.discountPercent != null) put("discountPercent", h.discountPercent) else put("discountPercent", JSONObject.NULL)
+                    put("notes", h.notes)
+                }
+            )
+        }
+        prefs.edit().putString("held_invoices_json", arr.toString()).apply()
     }
 
     // ==================== SHIFTS, TREASURY, REPORTS & LEDGER ====================
@@ -859,6 +983,10 @@ class ApiClient(private val context: Context) {
         usedSessions = o.optInt("used_sessions", 0),
         status = o.optString("status", "active"),
         createdAt = o.optString("created_at"),
+        clientName = o.optString("client_name"),
+        clientPhone = o.optString("client_phone"),
+        invoiceNo = o.optString("invoice_no"),
+        remainingAmount = o.optDouble("remaining_amount", 0.0),
     )
 
     private fun parseClinicalRecord(o: JSONObject) = ClinicalRecord(

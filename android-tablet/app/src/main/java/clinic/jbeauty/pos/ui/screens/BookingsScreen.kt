@@ -43,7 +43,8 @@ fun BookingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var statusFilter by remember { mutableStateOf("all") }
+    val todayStr = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
+    var statusFilter by remember { mutableStateOf("today") }
     var appointments by remember { mutableStateOf<List<Appointment>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var showAddDialog by remember { mutableStateOf(false) }
@@ -52,7 +53,13 @@ fun BookingsScreen(
         scope.launch {
             loading = true
             try {
-                appointments = api.getAppointments(statusFilter)
+                val queryStatus = if (statusFilter == "today") "all" else statusFilter
+                val raw = api.getAppointments(queryStatus)
+                appointments = if (statusFilter == "today") {
+                    raw.filter { it.appointmentDate == todayStr && it.status != "cancelled" }
+                } else {
+                    raw
+                }
             } catch (_: Exception) {
             } finally {
                 loading = false
@@ -98,7 +105,7 @@ fun BookingsScreen(
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("all" to "الكل", "pending" to "قيد الانتظار", "confirmed" to "مؤكد", "completed" to "تم الحضور", "cancelled" to "ملغي").forEach { (k, lbl) ->
+            listOf("today" to "اليوم", "all" to "الكل", "pending" to "قيد الانتظار", "confirmed" to "مؤكد", "completed" to "تم الحضور", "cancelled" to "ملغي").forEach { (k, lbl) ->
                 CompactPill(label = lbl, selected = statusFilter == k, onClick = { statusFilter = k })
             }
         }
@@ -188,10 +195,11 @@ fun BookingsScreen(
                                     label = "واتساب",
                                     outlined = true,
                                     onClick = {
+                                        val addrPart = bootstrap.settings.addressAr.trim().let { if (it.isNotBlank()) "\nالعنوان: $it" else "" }
                                         NativeShareUtils.openWhatsAppChat(
                                             context,
                                             appt.clientPhone,
-                                            "أهلاً ${appt.clientName}، نؤكد موعدك في عيادة ${bootstrap.settings.clinicName} لجلسة ${appt.serviceNameAr} يوم ${appt.appointmentDate} الساعة ${formatTime12Ar(appt.appointmentTime)}."
+                                            "أهلاً ${appt.clientName}، نؤكد موعدك في عيادة ${bootstrap.settings.clinicName} (د. جومانه)\nالجلسة: ${appt.serviceNameAr}\nاليوم: ${appt.appointmentDate} الساعة ${formatTime12Ar(appt.appointmentTime)}$addrPart\nفي انتظارك!"
                                         )
                                     },
                                 )

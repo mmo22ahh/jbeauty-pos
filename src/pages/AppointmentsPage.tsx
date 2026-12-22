@@ -117,8 +117,10 @@ export function AppointmentsPage({
     const phone = (appt.client_phone || '').replace(/[^0-9]/g, '');
     const intlPhone = phone.startsWith('0') ? `2${phone}` : phone;
     const svc = isRtl ? appt.service_name_ar : appt.service_name_en;
+    const addr = (settings?.address_ar || '').trim();
+    const addrLine = addr ? `\nالعنوان: ${addr}` : '';
     const msg = isRtl
-      ? `أهلاً ${appt.client_name}، تم تأكيد حجزك في عيادة ${settings?.clinic_name || 'jBeauty'} (د. جومانه)\nالجلسة: ${svc}\nاليوم: ${appt.appointment_date}\nالساعة: ${formatTime12(appt.appointment_time)}\nكود الحجز: ${appt.booking_code}\nفي انتظارك!`
+      ? `أهلاً ${appt.client_name}، تم تأكيد حجزك في عيادة ${settings?.clinic_name || 'jBeauty'} (د. جومانه)\nالجلسة: ${svc}\nاليوم: ${appt.appointment_date}\nالساعة: ${formatTime12(appt.appointment_time)}\nكود الحجز: ${appt.booking_code}${addrLine}\nفي انتظارك!`
       : `Hi ${appt.client_name}, your booking at ${settings?.clinic_name || 'jBeauty'} is confirmed.\nService: ${svc}\nDate: ${appt.appointment_date}\nTime: ${formatTime12(appt.appointment_time)}\nCode: ${appt.booking_code}`;
     window.open(`https://wa.me/${intlPhone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
   };

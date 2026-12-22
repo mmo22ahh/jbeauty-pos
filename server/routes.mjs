@@ -47,10 +47,10 @@ router.get('/android-update', (_req, res) => {
     // fallback below
   }
   res.json({
-    versionCode: 202,
-    versionName: '2.0.2',
+    versionCode: 204,
+    versionName: '2.0.4',
     apkUrl: 'https://jbeauty-pos.vercel.app/downloads/jBeauty.apk',
-    notesAr: 'تحديث جديد للبرنامج',
+    notesAr: 'تحديث شامل للكاشير على التابلت والويب',
   });
 });
 
@@ -576,6 +576,44 @@ router.get(
        WHERE cr.followup_date != ''
        ORDER BY cr.followup_done ASC, cr.followup_date ASC
        LIMIT 100`
+    );
+    res.json(rows);
+  })
+);
+
+router.get(
+  '/rebooking-due',
+  asyncHandler(async (_req, res) => {
+    const rows = await dbAll(
+      `SELECT
+         c.id as client_id,
+         c.name as client_name,
+         c.phone as client_phone,
+         SUBSTR(MAX(i.created_at), 1, 10) as last_visit,
+         CAST(JULIANDAY('now') - JULIANDAY(SUBSTR(MAX(i.created_at), 1, 10)) AS INTEGER) as days_since,
+         COUNT(DISTINCT i.id) as visits_count,
+         COALESCE(SUM(i.total), 0) as total_spent,
+         (
+           SELECT ii.name_ar
+           FROM invoice_items ii
+           JOIN invoices iv ON iv.id = ii.invoice_id
+           WHERE iv.client_id = c.id AND iv.is_refunded = 0
+           ORDER BY iv.id DESC, ii.id ASC
+           LIMIT 1
+         ) as last_service_ar
+       FROM clients c
+       JOIN invoices i ON i.client_id = c.id AND i.is_refunded = 0
+       WHERE TRIM(COALESCE(c.phone, '')) != ''
+         AND NOT EXISTS (
+           SELECT 1 FROM appointments a
+           WHERE (a.client_id = c.id OR (c.phone != '' AND a.client_phone = c.phone))
+             AND a.status IN ('pending', 'confirmed')
+             AND a.appointment_date >= DATE('now')
+         )
+       GROUP BY c.id
+       HAVING JULIANDAY('now') - JULIANDAY(SUBSTR(MAX(i.created_at), 1, 10)) >= 25
+       ORDER BY days_since DESC, total_spent DESC
+       LIMIT 80`
     );
     res.json(rows);
   })

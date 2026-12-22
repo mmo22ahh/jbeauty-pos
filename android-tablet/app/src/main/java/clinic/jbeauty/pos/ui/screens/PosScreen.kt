@@ -1,5 +1,6 @@
 package clinic.jbeauty.pos.ui.screens
 
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -36,6 +38,9 @@ import clinic.jbeauty.pos.ui.components.CompactTextField
 import clinic.jbeauty.pos.ui.components.PaymentMethodCycleChip
 import clinic.jbeauty.pos.ui.theme.JBeautyColors
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun PosScreen(
@@ -48,14 +53,17 @@ fun PosScreen(
     onInvoiceCreated: (Invoice) -> Unit,
     onRefreshData: () -> Unit,
 ) {
+    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("الكل") }
     var cart by remember { mutableStateOf<List<CartLine>>(emptyList()) }
+    var heldInvoices by remember { mutableStateOf(api.getHeldInvoices()) }
 
     var selectedClient by remember { mutableStateOf<Client?>(null) }
+    var selectedClientDetails by remember { mutableStateOf<ClientDetails?>(null) }
     var quickClientName by remember { mutableStateOf("") }
     var quickClientPhone by remember { mutableStateOf("") }
     var showClientPicker by remember { mutableStateOf(false) }
@@ -83,6 +91,76 @@ fun PosScreen(
     var showCustomItemDialog by remember { mutableStateOf(false) }
 
     val defaultStaffId = bootstrap.staff.firstOrNull()?.id
+
+    LaunchedEffect(selectedClient?.id) {
+        val cid = selectedClient?.id
+        if (cid == null || cid <= 0) {
+            selectedClientDetails = null
+        } else {
+            selectedClientDetails = try {
+                api.getClientDetails(cid)
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+
+    fun holdCurrentCart() {
+        if (cart.isEmpty()) return
+        val label = selectedClient?.name
+            ?: quickClientName.trim().ifBlank { null }
+            ?: quickClientPhone.trim().ifBlank { null }
+            ?: "عميلة #${heldInvoices.size + 1}"
+        val nowTime = SimpleDateFormat("hh:mm a", Locale.US).format(Date())
+        val held = HeldInvoice(
+            id = System.currentTimeMillis().toString(),
+            label = label,
+            createdAt = nowTime,
+            clientId = selectedClient?.id,
+            quickClientName = quickClientName,
+            quickClientPhone = quickClientPhone,
+            cart = cart,
+            discountText = discountText,
+            discountPercent = discountPercent,
+            notes = notes,
+        )
+        val updated = listOf(held) + heldInvoices
+        heldInvoices = updated
+        api.saveHeldInvoices(updated)
+        cart = emptyList()
+        selectedClient = null
+        selectedClientDetails = null
+        quickClientName = ""
+        quickClientPhone = ""
+        discountText = ""
+        discountPercent = null
+        promoOverridden = false
+        notes = ""
+        showMobileCart = false
+        onClearLinkedAppointment()
+        Toast.makeText(context, "تم تعليق فاتورة $label مؤقتاً", Toast.LENGTH_SHORT).show()
+    }
+
+    fun resumeHeldCart(held: HeldInvoice) {
+        val updated = heldInvoices.filterNot { it.id == held.id }
+        heldInvoices = updated
+        api.saveHeldInvoices(updated)
+        cart = held.cart
+        selectedClient = held.clientId?.let { id -> bootstrap.clients.find { it.id == id } }
+        quickClientName = held.quickClientName
+        quickClientPhone = held.quickClientPhone
+        discountText = held.discountText
+        discountPercent = held.discountPercent
+        promoOverridden = held.discountPercent != null || held.discountText.isNotBlank()
+        notes = held.notes
+        if (!isTablet) showMobileCart = true
+    }
+
+    fun deleteHeldCart(id: String) {
+        val updated = heldInvoices.filterNot { it.id == id }
+        heldInvoices = updated
+        api.saveHeldInvoices(updated)
+    }
 
     LaunchedEffect(linkedAppointment?.id) {
         if (linkedAppointment != null) {
@@ -252,6 +330,46 @@ fun PosScreen(
                 )
             }
 
+            // Held Invoices quick resume strip
+            if (heldInvoices.isNotEmpty()) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    item {
+                        Text("معلقة:", fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, color = JBeautyColors.Plum)
+                    }
+                    items(heldInvoices, key = { it.id }) { h ->
+                        Surface(
+                            onClick = { resumeHeldCart(h) },
+                            shape = RoundedCornerShape(9.dp),
+                            color = JBeautyColors.AmberSoft,
+                            border = BorderStroke(1.dp, JBeautyColors.Amber.copy(alpha = 0.45f)),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(Icons.Default.PauseCircleOutline, contentDescription = null, tint = JBeautyColors.Amber, modifier = Modifier.size(14.dp))
+                                Text(
+                                    text = "${h.label} (${h.cart.sumOf { it.qty }})",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = JBeautyColors.TextPrimary,
+                                )
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = "حذف",
+                                    tint = JBeautyColors.TextSecondary,
+                                    modifier = Modifier.size(13.dp).clickable { deleteHeldCart(h.id) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // Compact Category Pills
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(categories) { cat ->
@@ -363,68 +481,175 @@ fun PosScreen(
                         color = JBeautyColors.Plum,
                     )
                     if (cart.isNotEmpty()) {
-                        Text(
-                            text = "مسح",
-                            color = JBeautyColors.Rose,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable { cart = emptyList(); onClearLinkedAppointment() }
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                    }
-                }
-
-                // Compact Client Selector
-                if (selectedClient != null) {
-                    Surface(
-                        color = JBeautyColors.PeonySoft,
-                        shape = RoundedCornerShape(9.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(selectedClient!!.name, fontWeight = FontWeight.Bold, color = JBeautyColors.Plum, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (selectedClient!!.phone.isNotBlank()) {
-                                    Text(selectedClient!!.phone, color = JBeautyColors.TextSecondary, fontSize = 11.sp)
-                                }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Surface(
+                                onClick = { holdCurrentCart() },
+                                shape = RoundedCornerShape(7.dp),
+                                color = JBeautyColors.AmberSoft,
+                            ) {
+                                Text(
+                                    text = "تعليق",
+                                    color = JBeautyColors.Amber,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                )
                             }
-                            Icon(
-                                Icons.Default.Close,
-                                contentDescription = null,
-                                tint = JBeautyColors.Plum,
-                                modifier = Modifier.size(16.dp).clickable { selectedClient = null },
+                            Text(
+                                text = "مسح",
+                                color = JBeautyColors.Rose,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { cart = emptyList(); onClearLinkedAppointment() }
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
                             )
                         }
                     }
-                } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                        CompactTextField(
-                            value = quickClientName,
-                            onValueChange = { quickClientName = it },
-                            placeholder = "اسم العميلة",
-                            modifier = Modifier.weight(1f),
-                        )
-                        CompactTextField(
-                            value = quickClientPhone,
-                            onValueChange = { quickClientPhone = it },
-                            placeholder = "الموبايل",
-                            keyboardType = KeyboardType.Phone,
-                            modifier = Modifier.weight(1f),
-                        )
+                }
+
+                // Compact Client Selector + Live Auto-Lookup & Client Health/Package Alerts
+                if (selectedClient != null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Surface(
-                            onClick = { showClientPicker = true },
-                            shape = RoundedCornerShape(9.dp),
                             color = JBeautyColors.PeonySoft,
-                            modifier = Modifier.size(38.dp),
+                            shape = RoundedCornerShape(9.dp),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.People, contentDescription = "العملاء", tint = JBeautyColors.Plum, modifier = Modifier.size(18.dp))
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(selectedClient!!.name, fontWeight = FontWeight.Bold, color = JBeautyColors.Plum, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (selectedClient!!.phone.isNotBlank()) {
+                                        Text(selectedClient!!.phone, color = JBeautyColors.TextSecondary, fontSize = 11.sp)
+                                    }
+                                }
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = null,
+                                    tint = JBeautyColors.Plum,
+                                    modifier = Modifier.size(16.dp).clickable { selectedClient = null; selectedClientDetails = null },
+                                )
+                            }
+                        }
+
+                        val allergy = selectedClientDetails?.client?.allergies?.takeIf { it.isNotBlank() && it != "لا يوجد" }
+                        if (allergy != null) {
+                            Surface(color = JBeautyColors.AmberSoft, shape = RoundedCornerShape(7.dp), modifier = Modifier.fillMaxWidth()) {
+                                Text("تنبيه حساسية: $allergy", color = JBeautyColors.Amber, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                            }
+                        }
+
+                        if ((selectedClient!!.balanceDue) > 0.01) {
+                            Surface(color = JBeautyColors.RoseSoft, shape = RoundedCornerShape(7.dp), modifier = Modifier.fillMaxWidth()) {
+                                Text("متبقي سابق: ${formatMoney(selectedClient!!.balanceDue)}", color = JBeautyColors.Rose, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                            }
+                        }
+
+                        val activePkgs = selectedClientDetails?.packages?.filter { it.status == "active" && it.usedSessions < it.totalSessions }.orEmpty()
+                        activePkgs.forEach { pkg ->
+                            Surface(
+                                color = JBeautyColors.EmeraldSoft,
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(pkg.packageNameAr, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = JBeautyColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("متبقي ${pkg.totalSessions - pkg.usedSessions} من ${pkg.totalSessions} جلسات", fontSize = 10.5.sp, color = JBeautyColors.Emerald, fontWeight = FontWeight.Bold)
+                                    }
+                                    Surface(
+                                        onClick = {
+                                            scope.launch {
+                                                try {
+                                                    api.redeemPackageSession(pkg.id, defaultStaffId)
+                                                    selectedClientDetails = api.getClientDetails(selectedClient!!.id)
+                                                    onRefreshData()
+                                                    Toast.makeText(context, "تم خصم جلسة من ${pkg.packageNameAr}", Toast.LENGTH_SHORT).show()
+                                                } catch (e: Exception) {
+                                                    Toast.makeText(context, e.message ?: "تعذر خصم الجلسة", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = JBeautyColors.Emerald,
+                                    ) {
+                                        Text("خصم جلسة", color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    val liveMatches = remember(bootstrap.clients, quickClientName, quickClientPhone) {
+                        val qn = quickClientName.trim()
+                        val qp = quickClientPhone.trim()
+                        if (qn.length < 2 && qp.length < 3) emptyList()
+                        else bootstrap.clients.filter {
+                            (qn.length >= 2 && it.name.contains(qn, ignoreCase = true)) ||
+                                (qp.length >= 3 && it.phone.contains(qp))
+                        }.take(3)
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            CompactTextField(
+                                value = quickClientName,
+                                onValueChange = { quickClientName = it },
+                                placeholder = "اسم العميلة",
+                                modifier = Modifier.weight(1f),
+                            )
+                            CompactTextField(
+                                value = quickClientPhone,
+                                onValueChange = { quickClientPhone = it },
+                                placeholder = "الموبايل",
+                                keyboardType = KeyboardType.Phone,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Surface(
+                                onClick = { showClientPicker = true },
+                                shape = RoundedCornerShape(9.dp),
+                                color = JBeautyColors.PeonySoft,
+                                modifier = Modifier.size(38.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.People, contentDescription = "العملاء", tint = JBeautyColors.Plum, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                        if (liveMatches.isNotEmpty()) {
+                            Surface(
+                                color = Color.White,
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, JBeautyColors.Plum.copy(alpha = 0.35f)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column {
+                                    liveMatches.forEach { m ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    selectedClient = m
+                                                    quickClientName = ""
+                                                    quickClientPhone = ""
+                                                }
+                                                .padding(horizontal = 9.dp, vertical = 6.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(m.name, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = JBeautyColors.Plum)
+                                            Text(m.phone, fontSize = 11.sp, color = JBeautyColors.TextSecondary)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -623,6 +848,26 @@ fun PosScreen(
 
                 errorMsg?.let {
                     Text(it, color = JBeautyColors.Rose, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                }
+
+                // Live Change Due / Remaining Balance Hint
+                if (!splitMode && customPaidText.isNotBlank() && total > 0) {
+                    val customVal = customPaidText.toDoubleOrNull() ?: 0.0
+                    if (paymentMethod == "cash" && customVal > total + 0.01) {
+                        Surface(color = JBeautyColors.EmeraldSoft, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("الباقي للعميلة", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = JBeautyColors.Emerald)
+                                Text(formatMoney(customVal - total), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = JBeautyColors.Emerald)
+                            }
+                        }
+                    } else if (customVal < total - 0.01) {
+                        Surface(color = JBeautyColors.RoseSoft, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("متبقي على الفاتورة", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = JBeautyColors.Rose)
+                                Text(formatMoney(total - customVal), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = JBeautyColors.Rose)
+                            }
+                        }
+                    }
                 }
 
                 // Compact Total + Checkout CTA

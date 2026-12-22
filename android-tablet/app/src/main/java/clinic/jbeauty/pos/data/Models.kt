@@ -151,6 +151,45 @@ data class ClientPackage(
     val usedSessions: Int,
     val status: String = "active",
     val createdAt: String = "",
+    val clientName: String = "",
+    val clientPhone: String = "",
+    val invoiceNo: String = "",
+    val remainingAmount: Double = 0.0,
+)
+
+data class FollowupRecord(
+    val id: Int,
+    val clientId: Int,
+    val clientName: String,
+    val clientPhone: String,
+    val procedureName: String,
+    val treatedArea: String = "",
+    val followupDate: String = "",
+    val followupDone: Boolean = false,
+)
+
+data class RebookingDueClient(
+    val clientId: Int,
+    val clientName: String,
+    val clientPhone: String,
+    val lastVisit: String,
+    val daysSince: Int,
+    val visitsCount: Int,
+    val totalSpent: Double,
+    val lastServiceAr: String = "",
+)
+
+data class HeldInvoice(
+    val id: String,
+    val label: String,
+    val createdAt: String,
+    val clientId: Int?,
+    val quickClientName: String,
+    val quickClientPhone: String,
+    val cart: List<CartLine>,
+    val discountText: String,
+    val discountPercent: Int?,
+    val notes: String,
 )
 
 data class ClinicalRecord(

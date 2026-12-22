@@ -116,6 +116,7 @@ export const api = {
   toggleFollowupDone: (id: number, done: boolean) =>
     request<any>(`/clinical/${id}/followup-done`, { method: 'PATCH', body: JSON.stringify({ done }) }),
   getFollowups: () => request<any[]>('/followups'),
+  getRebookingDue: () => request<any[]>('/rebooking-due'),
 
   // Settings & PIN Auth
   getSettings: () => request<any>('/settings'),

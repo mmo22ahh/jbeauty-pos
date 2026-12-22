@@ -6,9 +6,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.*
@@ -24,6 +26,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -76,6 +80,22 @@ private fun JBeautyTabletApp(api: ApiClient) {
     var refreshKey by remember { mutableStateOf(0) }
     var activeReceipt by remember { mutableStateOf<Invoice?>(null) }
     var linkedAppointment by remember { mutableStateOf<Appointment?>(null) }
+
+    // Role & PIN Protection state (Cashier mode hides Treasury & Admin Settings)
+    var userRole by remember { mutableStateOf("admin") } // admin | cashier
+    var screenLocked by remember { mutableStateOf(false) }
+    var showPinModal by remember { mutableStateOf(false) }
+    var pinInput by remember { mutableStateOf("") }
+    var pinError by remember { mutableStateOf("") }
+    val isAdmin = userRole == "admin"
+    val visibleTabs = remember(isAdmin) {
+        if (isAdmin) AppTab.entries else AppTab.entries.filter { it != AppTab.TREASURY && it != AppTab.SETTINGS }
+    }
+    LaunchedEffect(isAdmin) {
+        if (!isAdmin && (activeTab == AppTab.TREASURY || activeTab == AppTab.SETTINGS)) {
+            activeTab = AppTab.POS
+        }
+    }
 
     // Native In-App Auto-Updater state
     var availableUpdate by remember { mutableStateOf<AndroidUpdateInfo?>(null) }
@@ -172,6 +192,7 @@ private fun JBeautyTabletApp(api: ApiClient) {
                     )
                     AppTab.CLIENTS -> ClientsScreen(
                         isTablet = isTablet,
+                        isAdmin = isAdmin,
                         api = api,
                         bootstrap = bootstrap,
                         refreshKey = refreshKey,
@@ -236,7 +257,7 @@ private fun JBeautyTabletApp(api: ApiClient) {
 
                         HorizontalDivider(color = JBeautyColors.Border, modifier = Modifier.padding(vertical = 4.dp))
 
-                        AppTab.entries.forEach { tab ->
+                        visibleTabs.forEach { tab ->
                             val selected = activeTab == tab
                             Surface(
                                 onClick = { activeTab = tab },
@@ -279,25 +300,39 @@ private fun JBeautyTabletApp(api: ApiClient) {
                         }
                     }
 
-                    // Compact Sync & Shift Pill
+                    // Compact Sync, Role Switcher & Screen Lock Footer
                     Surface(
                         color = JBeautyColors.SurfaceSoft,
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Column(modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                Box(
+                        Column(modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(if (isOnline) JBeautyColors.Emerald else JBeautyColors.Amber)
+                                    )
+                                    Text(
+                                        text = if (isOnline) "متصل" else "بدون نت",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isOnline) JBeautyColors.Emerald else JBeautyColors.Amber,
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.Default.Lock,
+                                    contentDescription = "قفل الشاشة",
+                                    tint = JBeautyColors.TextSecondary,
                                     modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(if (isOnline) JBeautyColors.Emerald else JBeautyColors.Amber)
-                                )
-                                Text(
-                                    text = if (isOnline) "متصل" else "بدون نت",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isOnline) JBeautyColors.Emerald else JBeautyColors.Amber,
+                                        .size(16.dp)
+                                        .clickable {
+                                            pinInput = ""
+                                            pinError = ""
+                                            screenLocked = true
+                                        },
                                 )
                             }
                             if (pendingSyncCount > 0) {
@@ -309,6 +344,30 @@ private fun JBeautyTabletApp(api: ApiClient) {
                                 color = JBeautyColors.TextSecondary,
                                 fontWeight = FontWeight.SemiBold,
                             )
+                            Surface(
+                                onClick = {
+                                    if (isAdmin) {
+                                        userRole = "cashier"
+                                        Toast.makeText(context, "تم التبديل لوضع الكاشير (الخزنة والإدارة مقفولة)", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        pinInput = ""
+                                        pinError = ""
+                                        showPinModal = true
+                                    }
+                                },
+                                shape = RoundedCornerShape(7.dp),
+                                color = if (isAdmin) JBeautyColors.PeonySoft else Color.White,
+                                border = BorderStroke(1.dp, JBeautyColors.Border),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = if (isAdmin) "وضع: أدمن (قفل كاشير)" else "وضع: كاشير (فتح أدمن)",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = JBeautyColors.Plum,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -323,7 +382,7 @@ private fun JBeautyTabletApp(api: ApiClient) {
             containerColor = JBeautyColors.Background,
             bottomBar = {
                 NavigationBar(containerColor = Color.White, tonalElevation = 0.dp) {
-                    AppTab.entries.forEach { tab ->
+                    visibleTabs.forEach { tab ->
                         val selected = activeTab == tab
                         NavigationBarItem(
                             selected = selected,
@@ -351,11 +410,108 @@ private fun JBeautyTabletApp(api: ApiClient) {
             invoice = inv,
             settings = bootstrap.settings,
             api = api,
+            isAdmin = isAdmin,
             onDismiss = { activeReceipt = null },
             onChanged = { updated ->
                 if (updated != null) activeReceipt = updated
                 refreshAll()
             },
+        )
+    }
+
+    // Unlock Screen Overlay
+    if (screenLocked) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = JBeautyColors.Background,
+        ) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color.White,
+                    border = BorderStroke(1.dp, JBeautyColors.Border),
+                    modifier = Modifier.widthIn(max = 360.dp).padding(20.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(Icons.Default.Lock, contentDescription = null, tint = JBeautyColors.Plum, modifier = Modifier.size(34.dp))
+                        Text("الشاشة مقفولة", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = JBeautyColors.Plum)
+                        Text("أدخل رمز PIN لفتح الكاشير أو الإدارة", fontSize = 12.5.sp, color = JBeautyColors.TextSecondary)
+                        OutlinedTextField(
+                            value = pinInput,
+                            onValueChange = { pinInput = it; pinError = "" },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                            placeholder = { Text("****") },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (pinError.isNotBlank()) {
+                            Text(pinError, color = JBeautyColors.Rose, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Button(
+                            colors = ButtonDefaults.buttonColors(containerColor = JBeautyColors.Plum),
+                            modifier = Modifier.fillMaxWidth().height(44.dp),
+                            onClick = {
+                                val entered = pinInput.trim()
+                                val aPin = bootstrap.settings.adminPin.ifBlank { "1234" }
+                                val cPin = bootstrap.settings.cashierPin.ifBlank { "0000" }
+                                when (entered) {
+                                    aPin -> { userRole = "admin"; screenLocked = false; pinInput = "" }
+                                    cPin -> { userRole = "cashier"; screenLocked = false; pinInput = "" }
+                                    else -> { pinError = "رمز PIN غير صحيح" }
+                                }
+                            },
+                        ) {
+                            Text("فتح الشاشة", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Admin PIN Switch Dialog
+    if (showPinModal) {
+        AlertDialog(
+            onDismissRequest = { showPinModal = false },
+            title = { Text("الدخول لوضع الأدمن", fontWeight = FontWeight.ExtraBold, color = JBeautyColors.Plum, fontSize = 15.5.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("أدخل رمز الأدمن لفتح الخزنة والإعدادات:", fontSize = 12.5.sp, color = JBeautyColors.TextSecondary)
+                    OutlinedTextField(
+                        value = pinInput,
+                        onValueChange = { pinInput = it; pinError = "" },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        placeholder = { Text("****") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (pinError.isNotBlank()) {
+                        Text(pinError, color = JBeautyColors.Rose, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = JBeautyColors.Plum),
+                    onClick = {
+                        val aPin = bootstrap.settings.adminPin.ifBlank { "1234" }
+                        if (pinInput.trim() == aPin) {
+                            userRole = "admin"
+                            showPinModal = false
+                            pinInput = ""
+                        } else {
+                            pinError = "رمز الأدمن غير صحيح"
+                        }
+                    },
+                ) { Text("فتح") }
+            },
+            dismissButton = { TextButton(onClick = { showPinModal = false }) { Text("إلغاء") } },
         )
     }
 

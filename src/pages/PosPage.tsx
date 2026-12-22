@@ -689,7 +689,7 @@ export function PosPage({
                   value={clientQuery}
                   onChange={(e) => setClientQuery(e.target.value)}
                 />
-                {matchingClients.length > 0 && (
+                {(matchingClients.length > 0 || clientQuery.trim().length >= 2) && (
                   <div
                     style={{
                       position: 'absolute',
@@ -733,6 +733,39 @@ export function PosPage({
                         <span className="tabular" style={{ color: 'var(--text-muted)' }}>{c.phone}</span>
                       </button>
                     ))}
+                    {matchingClients.length === 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const q = clientQuery.trim();
+                          if (/^\d{3,}$/.test(q.replace(/\s+/g, ''))) {
+                            setNewPhone(q.replace(/\s+/g, ''));
+                            setNewName('');
+                          } else {
+                            setNewName(q);
+                            setNewPhone('');
+                          }
+                          setClientQuery('');
+                          setShowNewClient(true);
+                        }}
+                        style={{
+                          width: '100%',
+                          textAlign: 'start',
+                          padding: '10px 12px',
+                          border: 'none',
+                          background: 'var(--peony-soft)',
+                          color: 'var(--accent)',
+                          cursor: 'pointer',
+                          fontFamily: 'inherit',
+                          fontSize: '0.86rem',
+                          fontWeight: 800,
+                        }}
+                      >
+                        {lang === 'ar'
+                          ? `+ إضافة "${clientQuery.trim()}" كعميلة جديدة`
+                          : `+ Add "${clientQuery.trim()}" as new client`}
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
