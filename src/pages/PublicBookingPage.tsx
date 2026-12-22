@@ -3,6 +3,7 @@ import { MessageCircle } from 'lucide-react';
 import { Appointment, Lang } from '../types';
 import { formatMoney, translations } from '../i18n';
 import { api } from '../api';
+import { buildBookingSelfConfirmMsg } from '../utils/bookingMessages';
 
 interface PublicBookingPageProps {
   lang: Lang;
@@ -304,9 +305,17 @@ export function PublicBookingPage({ lang, onToggleLang }: PublicBookingPageProps
                   {clinicWhatsapp && (
                     <a
                       href={`https://wa.me/${clinicWhatsapp}?text=${encodeURIComponent(
-                        isRtl
-                          ? `أهلاً عيادة jBeauty، حجزت موعد (${confirmed.booking_code}) لـ ${confirmed.service_name_ar} يوم ${confirmed.appointment_date} الساعة ${formatHour12(confirmed.appointment_time, 'ar')}`
-                          : `Hello jBeauty, I booked (${confirmed.booking_code}) for ${confirmed.service_name_en} on ${confirmed.appointment_date} at ${formatHour12(confirmed.appointment_time, 'en')}`
+                        buildBookingSelfConfirmMsg(
+                          {
+                            clientName: confirmed.client_name,
+                            serviceName: isRtl ? confirmed.service_name_ar : confirmed.service_name_en,
+                            dateStr: confirmed.appointment_date,
+                            timeStr: confirmed.appointment_time,
+                            bookingCode: confirmed.booking_code,
+                          },
+                          lang,
+                          clinicInfo?.name || 'J BEAUTY'
+                        )
                       )}`}
                       target="_blank"
                       rel="noreferrer"

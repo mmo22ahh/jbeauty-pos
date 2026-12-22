@@ -12,11 +12,14 @@ import {
   Trash2,
   ChevronLeft,
   ChevronRight,
+  Ticket,
 } from 'lucide-react';
 import { Appointment, CatalogItem, Client, ClinicSettings, Lang, StaffMember } from '../types';
 import { formatMoney, translations } from '../i18n';
 import { api } from '../api';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { BookingCardModal } from '../components/BookingCardModal';
+import { buildClientConfirmWhatsAppMsg, toIntlWhatsAppPhone } from '../utils/bookingMessages';
 
 interface AppointmentsPageProps {
   lang: Lang;
@@ -48,6 +51,7 @@ export function AppointmentsPage({
   const [copied, setCopied] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Appointment | null>(null);
+  const [cardTarget, setCardTarget] = useState<Appointment | null>(null);
 
   // Manual / Edit booking form
   const [editingAppt, setEditingAppt] = useState<Appointment | null>(null);
@@ -114,14 +118,8 @@ export function AppointmentsPage({
   };
 
   const confirmWhatsAppClient = (appt: Appointment) => {
-    const phone = (appt.client_phone || '').replace(/[^0-9]/g, '');
-    const intlPhone = phone.startsWith('0') ? `2${phone}` : phone;
-    const svc = isRtl ? appt.service_name_ar : appt.service_name_en;
-    const addr = (settings?.address_ar || '').trim();
-    const addrLine = addr ? `\nالعنوان: ${addr}` : '';
-    const msg = isRtl
-      ? `أهلاً ${appt.client_name}، تم تأكيد حجزك في عيادة ${settings?.clinic_name || 'jBeauty'} (د. جومانه)\nالجلسة: ${svc}\nاليوم: ${appt.appointment_date}\nالساعة: ${formatTime12(appt.appointment_time)}\nكود الحجز: ${appt.booking_code}${addrLine}\nفي انتظارك!`
-      : `Hi ${appt.client_name}, your booking at ${settings?.clinic_name || 'jBeauty'} is confirmed.\nService: ${svc}\nDate: ${appt.appointment_date}\nTime: ${formatTime12(appt.appointment_time)}\nCode: ${appt.booking_code}`;
+    const intlPhone = toIntlWhatsAppPhone(appt.client_phone);
+    const msg = buildClientConfirmWhatsAppMsg(appt, lang, settings);
     window.open(`https://wa.me/${intlPhone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
   };
 
@@ -380,6 +378,9 @@ export function AppointmentsPage({
                                 {t.sendToPos}
                               </button>
                             )}
+                            <button className="btn btn-secondary btn-sm" title={isRtl ? 'كارت حجز VIP' : 'VIP Card'} onClick={() => setCardTarget(appt)}>
+                              <Ticket size={13} />
+                            </button>
                             <button className="btn btn-secondary btn-sm" title={isRtl ? 'واتساب' : 'WhatsApp'} onClick={() => confirmWhatsAppClient(appt)}>
                               <MessageCircle size={13} />
                             </button>
@@ -485,6 +486,9 @@ export function AppointmentsPage({
                               </button>
                             </>
                           )}
+                          <button className="btn btn-secondary btn-sm" title={isRtl ? 'كارت حجز VIP' : 'VIP Card'} onClick={() => setCardTarget(appt)}>
+                            <Ticket size={13} />
+                          </button>
                           <button className="btn btn-secondary btn-sm" title={isRtl ? 'واتساب' : 'WhatsApp'} onClick={() => confirmWhatsAppClient(appt)}>
                             <MessageCircle size={13} />
                           </button>
@@ -587,6 +591,13 @@ export function AppointmentsPage({
         confirmLabel={t.delete}
         onConfirm={confirmDelete}
         onCancel={() => setDeleteTarget(null)}
+      />
+
+      <BookingCardModal
+        appointment={cardTarget}
+        lang={lang}
+        settings={settings}
+        onClose={() => setCardTarget(null)}
       />
     </div>
   );
