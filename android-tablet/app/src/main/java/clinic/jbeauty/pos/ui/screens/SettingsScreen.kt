@@ -52,6 +52,14 @@ fun SettingsScreen(
 
     var showAddService by remember { mutableStateOf(false) }
     var editingService by remember { mutableStateOf<CatalogItem?>(null) }
+    var inventoryOptions by remember { mutableStateOf<List<InventoryOption>>(emptyList()) }
+
+    LaunchedEffect(Unit) {
+        try {
+            inventoryOptions = api.getInventoryOptions()
+        } catch (_: Exception) {
+        }
+    }
 
     val closedDaysSet = remember(form.closedDays) {
         form.closedDays.split(",").mapNotNull { it.trim().toIntOrNull() }.toSet()
@@ -389,13 +397,21 @@ fun SettingsScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(item.nameAr, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
                                 Text(
-                                    "${item.categoryAr} • ${if (item.sessionsCount > 1) "${item.sessionsCount} جلسات" else "${item.durationMin} دقيقة"}",
+                                    "${item.categoryAr} • ${if (item.sessionsCount > 1) "${item.sessionsCount} جلسات" else "${item.durationMin} دقيقة"} • خامات: ${if (item.materialCost > 0) formatMoney(item.materialCost) else "غير محددة"}",
                                     fontSize = 11.5.sp,
                                     color = JBeautyColors.TextSecondary,
                                 )
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(formatMoney(item.price), fontWeight = FontWeight.ExtraBold, color = JBeautyColors.Plum, fontSize = 13.5.sp)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(formatMoney(item.price), fontWeight = FontWeight.ExtraBold, color = JBeautyColors.Plum, fontSize = 13.5.sp)
+                                    Text(
+                                        "مكسب ${formatMoney(item.estimatedProfit)} (${item.marginPct}%)",
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (item.estimatedProfit <= 0) JBeautyColors.Rose else JBeautyColors.Emerald,
+                                    )
+                                }
                                 IconButton(onClick = { editingService = item }, modifier = Modifier.size(32.dp)) {
                                     Icon(Icons.Default.Edit, contentDescription = "تعديل", tint = JBeautyColors.Plum, modifier = Modifier.size(17.dp))
                                 }
@@ -507,12 +523,29 @@ fun SettingsScreen(
         var duration by remember(editing) { mutableStateOf((editing?.durationMin ?: 30).toString()) }
         var sessions by remember(editing) { mutableStateOf((editing?.sessionsCount ?: 1).toString()) }
         var type by remember(editing) { mutableStateOf(editing?.type ?: "service") }
+        var fixedMatCost by remember(editing) { mutableStateOf((editing?.fixedMaterialCost ?: 0.0).toString()) }
+        var matRows by remember(editing) {
+            mutableStateOf<List<Pair<Int, String>>>(
+                editing?.materials?.map { it.inventoryItemId to it.qty.toString() } ?: emptyList()
+            )
+        }
+        var showInvPickerIdx by remember { mutableStateOf<Int?>(null) }
+
+        val recipeCost = matRows.sumOf { (invId, qText) ->
+            val opt = inventoryOptions.firstOrNull { it.id == invId }
+            (opt?.costPrice ?: 0.0) * (qText.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
+        }
+        val perSessionMat = recipeCost + (fixedMatCost.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
+        val totalMat = if (type == "package") perSessionMat * (sessions.toIntOrNull() ?: 1).coerceAtLeast(1) else perSessionMat
+        val sellP = price.toDoubleOrNull() ?: 0.0
+        val profitPreview = sellP - totalMat
+        val marginPreview = if (sellP > 0) kotlin.math.round((profitPreview / sellP) * 1000.0) / 10.0 else 0.0
 
         AlertDialog(
             onDismissRequest = { showAddService = false; editingService = null },
-            title = { Text(if (editing == null) "إضافة خدمة أو باقة" else "تعديل الخدمة", fontWeight = FontWeight.Bold, fontSize = 15.sp) },
+            title = { Text(if (editing == null) "إضافة خدمة أو باقة" else "تعديل الخدمة والخامات", fontWeight = FontWeight.Bold, fontSize = 15.sp) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         CompactPill("جلسة", type == "service", { type = "service"; sessions = "1" })
                         CompactPill("باقة", type == "package", { type = "package"; if (sessions == "1") sessions = "4" })
@@ -527,6 +560,80 @@ fun SettingsScreen(
                     if (type == "package") {
                         CompactTextField(value = sessions, onValueChange = { sessions = it }, placeholder = "عدد الجلسات", keyboardType = KeyboardType.Number, modifier = Modifier.fillMaxWidth())
                     }
+                    CompactTextField(
+                        value = fixedMatCost,
+                        onValueChange = { fixedMatCost = it },
+                        placeholder = if (type == "package") "تكلفة خامات للجلسة الواحدة (ج.م)" else "تكلفة الخامات للجلسة (ج.م)",
+                        keyboardType = KeyboardType.Number,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    if (inventoryOptions.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("خامات من المخزون (اختياري):", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = JBeautyColors.TextSecondary)
+                            TextButton(onClick = { matRows = matRows + (inventoryOptions.first().id to "1") }) {
+                                Text("+ إضافة خامة", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = JBeautyColors.Plum)
+                            }
+                        }
+                        matRows.forEachIndexed { idx, (invId, qtyTxt) ->
+                            val selectedOpt = inventoryOptions.firstOrNull { it.id == invId }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1.6f)) {
+                                    Surface(
+                                        onClick = { showInvPickerIdx = idx },
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = JBeautyColors.SurfaceSoft,
+                                        border = BorderStroke(1.dp, JBeautyColors.Border),
+                                        modifier = Modifier.fillMaxWidth().height(36.dp),
+                                    ) {
+                                        Box(Modifier.fillMaxSize().padding(horizontal = 8.dp), contentAlignment = Alignment.CenterStart) {
+                                            Text(selectedOpt?.nameAr ?: "اختر صنف", fontSize = 11.5.sp, maxLines = 1)
+                                        }
+                                    }
+                                    DropdownMenu(expanded = showInvPickerIdx == idx, onDismissRequest = { showInvPickerIdx = null }) {
+                                        inventoryOptions.forEach { opt ->
+                                            DropdownMenuItem(
+                                                text = { Text("${opt.nameAr} (${formatMoney(opt.costPrice)})", fontSize = 12.sp) },
+                                                onClick = {
+                                                    matRows = matRows.toMutableList().also { it[idx] = opt.id to qtyTxt }
+                                                    showInvPickerIdx = null
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                                CompactTextField(
+                                    value = qtyTxt,
+                                    onValueChange = { nv -> matRows = matRows.toMutableList().also { it[idx] = invId to nv } },
+                                    placeholder = "الكمية",
+                                    keyboardType = KeyboardType.Number,
+                                    modifier = Modifier.weight(0.65f),
+                                )
+                                IconButton(
+                                    onClick = { matRows = matRows.toMutableList().also { it.removeAt(idx) } },
+                                    modifier = Modifier.size(28.dp),
+                                ) {
+                                    Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = JBeautyColors.Rose, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
+
+                    Surface(
+                        color = if (profitPreview <= 0) JBeautyColors.RoseSoft else JBeautyColors.EmeraldSoft,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(Modifier.padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("الخامات: ${formatMoney(totalMat)}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                "المكسب: ${formatMoney(profitPreview)} ($marginPreview%)",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (profitPreview <= 0) JBeautyColors.Rose else JBeautyColors.Emerald,
+                            )
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -535,12 +642,17 @@ fun SettingsScreen(
                     onClick = {
                         val p = price.toDoubleOrNull() ?: 0.0
                         if (name.isBlank()) return@Button
+                        val parsedMats = matRows.mapNotNull { (id, q) ->
+                            val qtyVal = q.toDoubleOrNull() ?: 0.0
+                            if (id > 0 && qtyVal > 0) id to qtyVal else null
+                        }
+                        val fixedVal = (fixedMatCost.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
                         scope.launch {
                             try {
                                 if (editing == null) {
-                                    api.createCatalogItem(type, category.trim(), name.trim(), p, duration.toIntOrNull() ?: 30, sessions.toIntOrNull() ?: 1)
+                                    api.createCatalogItem(type, category.trim(), name.trim(), p, duration.toIntOrNull() ?: 30, sessions.toIntOrNull() ?: 1, fixedVal, parsedMats)
                                 } else {
-                                    api.updateCatalogItem(editing.id, type, category.trim(), name.trim(), p, duration.toIntOrNull() ?: 30, sessions.toIntOrNull() ?: 1)
+                                    api.updateCatalogItem(editing.id, type, category.trim(), name.trim(), p, duration.toIntOrNull() ?: 30, sessions.toIntOrNull() ?: 1, fixedVal, parsedMats)
                                 }
                                 showAddService = false
                                 editingService = null

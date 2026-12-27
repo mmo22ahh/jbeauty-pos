@@ -9,6 +9,15 @@ interface ShiftsPageProps {
   onRefreshBootstrap: () => Promise<void>;
 }
 
+const EXPENSE_CATEGORIES = [
+  { ar: 'مصروفات تشغيلية', en: 'Operating Expenses', isInv: 0 },
+  { ar: 'شراء خامات ومخزون', en: 'Inventory & Supplies Purchase', isInv: 1 },
+  { ar: 'إيجار ومرافق', en: 'Rent & Utilities', isInv: 0 },
+  { ar: 'رواتب وحوافز', en: 'Salaries & Payroll', isInv: 0 },
+  { ar: 'دعاية وإعلانات', en: 'Marketing & Ads', isInv: 0 },
+  { ar: 'صيانة وتجهيزات', en: 'Maintenance & Equipment', isInv: 0 },
+];
+
 export function ShiftsPage({ lang, onRefreshBootstrap }: ShiftsPageProps) {
   const t = translations[lang];
   const isRtl = lang === 'ar';
@@ -16,6 +25,7 @@ export function ShiftsPage({ lang, onRefreshBootstrap }: ShiftsPageProps) {
 
   // Treasury action form (Expense / Deposit / Withdrawal)
   const [actionType, setActionType] = useState<'expense' | 'out' | 'in'>('expense');
+  const [expenseCatIdx, setExpenseCatIdx] = useState(0);
   const [entryMethod, setEntryMethod] = useState<'cash' | 'visa' | 'instapay' | 'wallet'>('cash');
   const [desc, setDesc] = useState('');
   const [amount, setAmount] = useState('');
@@ -44,7 +54,15 @@ export function ShiftsPage({ lang, onRefreshBootstrap }: ShiftsPageProps) {
     e.preventDefault();
     if (!desc.trim() || !Number(amount)) return;
     if (actionType === 'expense') {
-      await api.createExpense({ description: desc, amount: Number(amount), payment_method: entryMethod });
+      const cat = EXPENSE_CATEGORIES[expenseCatIdx] || EXPENSE_CATEGORIES[0];
+      await api.createExpense({
+        category_ar: cat.ar,
+        category_en: cat.en,
+        is_inventory_purchase: cat.isInv,
+        description: desc,
+        amount: Number(amount),
+        payment_method: entryMethod,
+      });
     } else {
       await api.createTreasuryMovement({ type: actionType, reason: desc, amount: Number(amount), payment_method: entryMethod });
     }
@@ -209,6 +227,20 @@ export function ShiftsPage({ lang, onRefreshBootstrap }: ShiftsPageProps) {
               </div>
 
               <form style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }} onSubmit={handleRecordEntry}>
+                {actionType === 'expense' && (
+                  <select
+                    className="select"
+                    style={{ minWidth: 155 }}
+                    value={expenseCatIdx}
+                    onChange={(e) => setExpenseCatIdx(Number(e.target.value))}
+                  >
+                    {EXPENSE_CATEGORIES.map((cat, idx) => (
+                      <option key={cat.ar} value={idx}>
+                        {isRtl ? cat.ar : cat.en}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <input
                   className="input"
                   style={{ flex: 2, minWidth: 160 }}

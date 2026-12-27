@@ -45,6 +45,7 @@ fun TreasuryAndReportsScreen(
 
     var shiftsResp by remember { mutableStateOf<ShiftsResponse?>(null) }
     var entryType by remember { mutableStateOf("expense") }
+    var expenseCategory by remember { mutableStateOf("مصروفات تشغيلية") }
     var entryMethod by remember { mutableStateOf("cash") }
     var entryDesc by remember { mutableStateOf("") }
     var entryAmount by remember { mutableStateOf("") }
@@ -59,6 +60,7 @@ fun TreasuryAndReportsScreen(
     var toDate by remember { mutableStateOf(today) }
     var report by remember { mutableStateOf<DailyReport?>(null) }
     var ledger by remember { mutableStateOf<LedgerResponse?>(null) }
+    var accounting by remember { mutableStateOf<AccountingSummary?>(null) }
 
     fun applyPreset(p: String) {
         rangePreset = p
@@ -82,6 +84,7 @@ fun TreasuryAndReportsScreen(
                         shiftsResp = s
                         s.activeSummary?.let { closeCashText = it.expectedCash.toString() }
                     }
+                    "profit" -> accounting = api.getAccountingSummary(fromDate, toDate, rangePreset == "all")
                     "report" -> report = api.getDailyReport(fromDate, toDate)
                     "ledger" -> ledger = api.getLedger(fromDate, toDate)
                 }
@@ -90,7 +93,7 @@ fun TreasuryAndReportsScreen(
         }
     }
 
-    LaunchedEffect(refreshKey, subTab, fromDate, toDate) { loadAll() }
+    LaunchedEffect(refreshKey, subTab, fromDate, toDate, rangePreset) { loadAll() }
 
     Column(
         modifier = Modifier
@@ -104,9 +107,9 @@ fun TreasuryAndReportsScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("الحسابات والخزنة", style = MaterialTheme.typography.headlineMedium, color = JBeautyColors.Plum)
-                listOf("treasury" to "الخزنة والوردية", "report" to "الجرد PDF / Excel", "ledger" to "كشف الحساب").forEach { (k, lbl) ->
+                listOf("treasury" to "الخزنة", "profit" to "الأرباح P&L", "report" to "الجرد", "ledger" to "كشف الحساب").forEach { (k, lbl) ->
                     CompactPill(label = lbl, selected = subTab == k, onClick = { subTab = k })
                 }
             }
@@ -186,6 +189,13 @@ fun TreasuryAndReportsScreen(
                                 }
                             }
                         }
+                        if (entryType == "expense") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("مصروفات تشغيلية", "شراء خامات ومخزون", "إيجار ومرافق", "رواتب وحوافز", "دعاية وإعلانات").forEach { cat ->
+                                    CompactPill(label = cat, selected = expenseCategory == cat, onClick = { expenseCategory = cat })
+                                }
+                            }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             PaymentMethodCycleChip(selected = entryMethod, onChange = { entryMethod = it })
                             CompactTextField(
@@ -209,7 +219,8 @@ fun TreasuryAndReportsScreen(
                                     scope.launch {
                                         try {
                                             if (entryType == "expense") {
-                                                api.createExpense(entryDesc.trim(), amt, entryMethod)
+                                                val isInv = if (expenseCategory.contains("مخزون") || expenseCategory.contains("خامات")) 1 else 0
+                                                api.createExpense(entryDesc.trim(), amt, entryMethod, expenseCategory, isInv)
                                             } else {
                                                 api.createTreasuryMovement(entryType, entryDesc.trim(), amt, entryMethod)
                                             }
@@ -276,11 +287,103 @@ fun TreasuryAndReportsScreen(
         } else {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("today" to "اليوم", "week" to "آخر 7 أيام", "month" to "هذا الشهر").forEach { (k, lbl) ->
+                    listOf("today" to "اليوم", "week" to "آخر 7 أيام", "month" to "هذا الشهر").plus(
+                        if (subTab == "profit") listOf("all" to "كل الوقت") else emptyList()
+                    ).forEach { (k, lbl) ->
                         CompactPill(label = lbl, selected = rangePreset == k, onClick = { applyPreset(k) })
                     }
                 }
-                if (subTab == "report" && report != null) {
+                if (subTab == "profit" && accounting != null) {
+                val ac = accounting!!
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KpiBox("صافي المبيعات", formatMoney(ac.netSales), Color.White, JBeautyColors.Plum, Modifier.weight(1f))
+                    KpiBox("تكلفة الخامات", "- ${formatMoney(ac.materialCostCogs)}", JBeautyColors.RoseSoft, JBeautyColors.Rose, Modifier.weight(1f))
+                    KpiBox("عمولات + تشغيل", "- ${formatMoney(ac.totalCommissions + ac.operatingExpenses)}", Color.White, JBeautyColors.Rose, Modifier.weight(1f))
+                    KpiBox(
+                        "صافي الربح (${ac.netMarginPct}%)",
+                        formatMoney(ac.netProfit),
+                        if (ac.netProfit >= 0) JBeautyColors.PeonySoft else JBeautyColors.RoseSoft,
+                        if (ac.netProfit >= 0) JBeautyColors.Emerald else JBeautyColors.Rose,
+                        Modifier.weight(1f),
+                    )
+                }
+
+                Surface(shape = RoundedCornerShape(14.dp), color = Color.White, border = BorderStroke(1.dp, JBeautyColors.Border), modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("قائمة الأرباح والخسائر التفصيلية (P&L)", fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp, color = JBeautyColors.Plum)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("إجمالي المبيعات (${ac.invoicesCount} فاتورة)", fontSize = 12.5.sp)
+                            Text(formatMoney(ac.grossSales), fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                        }
+                        if (ac.totalDiscounts > 0) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("(-) الخصومات والعروض", fontSize = 12.5.sp, color = JBeautyColors.TextSecondary)
+                                Text("- ${formatMoney(ac.totalDiscounts)}", fontSize = 12.5.sp, color = JBeautyColors.Rose)
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("(-) تكلفة خامات الجلسات (COGS)", fontSize = 12.5.sp, color = JBeautyColors.TextSecondary)
+                            Text("- ${formatMoney(ac.materialCostCogs)}", fontSize = 12.5.sp, color = JBeautyColors.Rose)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("(=) مجمل الربح (${ac.grossMarginPct}%)", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                            Text(formatMoney(ac.grossProfit), fontWeight = FontWeight.ExtraBold, fontSize = 12.5.sp, color = JBeautyColors.Plum)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("(-) عمولات الدكاترة والاستاف", fontSize = 12.5.sp, color = JBeautyColors.TextSecondary)
+                            Text("- ${formatMoney(ac.totalCommissions)}", fontSize = 12.5.sp, color = JBeautyColors.Rose)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("(-) مصاريف التشغيل", fontSize = 12.5.sp, color = JBeautyColors.TextSecondary)
+                            Text("- ${formatMoney(ac.operatingExpenses)}", fontSize = 12.5.sp, color = JBeautyColors.Rose)
+                        }
+                        HorizontalDivider(color = JBeautyColors.Border)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("(=) صافي الربح النهائي", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = JBeautyColors.Plum)
+                            Text(
+                                "${formatMoney(ac.netProfit)} (${ac.netMarginPct}%)",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 14.sp,
+                                color = if (ac.netProfit >= 0) JBeautyColors.Emerald else JBeautyColors.Rose,
+                            )
+                        }
+                        HorizontalDivider(color = JBeautyColors.Border)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("قيمة المخزون الآن: ${formatMoney(ac.inventoryValuation)}", fontSize = 12.sp, color = JBeautyColors.TextSecondary)
+                            Text("آجل مستحق: ${formatMoney(ac.allTimeReceivables)}", fontSize = 12.sp, color = if (ac.allTimeReceivables > 0) JBeautyColors.Rose else JBeautyColors.TextSecondary)
+                        }
+                    }
+                }
+
+                if (ac.services.isNotEmpty()) {
+                    Surface(shape = RoundedCornerShape(14.dp), color = Color.White, border = BorderStroke(1.dp, JBeautyColors.Border), modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("أرباح كل خدمة في الفترة", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = JBeautyColors.Plum)
+                            ac.services.forEach { sv ->
+                                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("${sv.nameAr} (${sv.qty})", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                                        Text(
+                                            "مبيعات ${formatMoney(sv.salesTotal)} • خامات ${formatMoney(sv.costTotal)} • عمولة ${formatMoney(sv.commissionTotal)}",
+                                            fontSize = 11.sp,
+                                            color = JBeautyColors.TextSecondary,
+                                        )
+                                    }
+                                    Text(
+                                        "${formatMoney(sv.netProfit)} (${sv.marginPct}%)",
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 12.5.sp,
+                                        color = if (sv.netProfit >= 0) JBeautyColors.Emerald else JBeautyColors.Rose,
+                                    )
+                                }
+                                HorizontalDivider(color = JBeautyColors.Border)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (subTab == "report" && report != null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         CompactActionButton(
                             label = "تصدير PDF",
@@ -293,6 +396,96 @@ fun TreasuryAndReportsScreen(
                             outlined = true,
                             onClick = { NativeShareUtils.exportDailyReportCsv(context, report!!) },
                         )
+                    }
+                }
+            }
+
+            if (subTab == "profit" && accounting != null) {
+                val ac = accounting!!
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KpiBox("صافي المبيعات", formatMoney(ac.netSales), Color.White, JBeautyColors.Plum, Modifier.weight(1f))
+                    KpiBox("تكلفة الخامات", "- ${formatMoney(ac.materialCostCogs)}", JBeautyColors.RoseSoft, JBeautyColors.Rose, Modifier.weight(1f))
+                    KpiBox("عمولات + تشغيل", "- ${formatMoney(ac.totalCommissions + ac.operatingExpenses)}", Color.White, JBeautyColors.Rose, Modifier.weight(1f))
+                    KpiBox(
+                        "صافي الربح (${ac.netMarginPct}%)",
+                        formatMoney(ac.netProfit),
+                        if (ac.netProfit >= 0) JBeautyColors.PeonySoft else JBeautyColors.RoseSoft,
+                        if (ac.netProfit >= 0) JBeautyColors.Emerald else JBeautyColors.Rose,
+                        Modifier.weight(1f),
+                    )
+                }
+
+                Surface(shape = RoundedCornerShape(14.dp), color = Color.White, border = BorderStroke(1.dp, JBeautyColors.Border), modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("قائمة الأرباح والخسائر التفصيلية (P&L)", fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp, color = JBeautyColors.Plum)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("إجمالي المبيعات (${ac.invoicesCount} فاتورة)", fontSize = 12.5.sp)
+                            Text(formatMoney(ac.grossSales), fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                        }
+                        if (ac.totalDiscounts > 0) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("(-) الخصومات والعروض", fontSize = 12.5.sp, color = JBeautyColors.TextSecondary)
+                                Text("- ${formatMoney(ac.totalDiscounts)}", fontSize = 12.5.sp, color = JBeautyColors.Rose)
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("(-) تكلفة خامات الجلسات (COGS)", fontSize = 12.5.sp, color = JBeautyColors.TextSecondary)
+                            Text("- ${formatMoney(ac.materialCostCogs)}", fontSize = 12.5.sp, color = JBeautyColors.Rose)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("(=) مجمل الربح (${ac.grossMarginPct}%)", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                            Text(formatMoney(ac.grossProfit), fontWeight = FontWeight.ExtraBold, fontSize = 12.5.sp, color = JBeautyColors.Plum)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("(-) عمولات الدكاترة والاستاف", fontSize = 12.5.sp, color = JBeautyColors.TextSecondary)
+                            Text("- ${formatMoney(ac.totalCommissions)}", fontSize = 12.5.sp, color = JBeautyColors.Rose)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("(-) مصاريف التشغيل", fontSize = 12.5.sp, color = JBeautyColors.TextSecondary)
+                            Text("- ${formatMoney(ac.operatingExpenses)}", fontSize = 12.5.sp, color = JBeautyColors.Rose)
+                        }
+                        HorizontalDivider(color = JBeautyColors.Border)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("(=) صافي الربح النهائي", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = JBeautyColors.Plum)
+                            Text(
+                                "${formatMoney(ac.netProfit)} (${ac.netMarginPct}%)",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 14.sp,
+                                color = if (ac.netProfit >= 0) JBeautyColors.Emerald else JBeautyColors.Rose,
+                            )
+                        }
+                        HorizontalDivider(color = JBeautyColors.Border)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("قيمة المخزون الآن: ${formatMoney(ac.inventoryValuation)}", fontSize = 12.sp, color = JBeautyColors.TextSecondary)
+                            Text("آجل مستحق: ${formatMoney(ac.allTimeReceivables)}", fontSize = 12.sp, color = if (ac.allTimeReceivables > 0) JBeautyColors.Rose else JBeautyColors.TextSecondary)
+                        }
+                    }
+                }
+
+                if (ac.services.isNotEmpty()) {
+                    Surface(shape = RoundedCornerShape(14.dp), color = Color.White, border = BorderStroke(1.dp, JBeautyColors.Border), modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("أرباح كل خدمة في الفترة", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = JBeautyColors.Plum)
+                            ac.services.forEach { sv ->
+                                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("${sv.nameAr} (${sv.qty})", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                                        Text(
+                                            "مبيعات ${formatMoney(sv.salesTotal)} • خامات ${formatMoney(sv.costTotal)} • عمولة ${formatMoney(sv.commissionTotal)}",
+                                            fontSize = 11.sp,
+                                            color = JBeautyColors.TextSecondary,
+                                        )
+                                    }
+                                    Text(
+                                        "${formatMoney(sv.netProfit)} (${sv.marginPct}%)",
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 12.5.sp,
+                                        color = if (sv.netProfit >= 0) JBeautyColors.Emerald else JBeautyColors.Rose,
+                                    )
+                                }
+                                HorizontalDivider(color = JBeautyColors.Border)
+                            }
+                        }
                     }
                 }
             }

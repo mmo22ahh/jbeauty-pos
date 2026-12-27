@@ -89,6 +89,19 @@ export interface StaffMember {
   package_sessions_done?: number;
 }
 
+export interface ServiceMaterial {
+  id?: number;
+  inventory_item_id: number;
+  name_ar?: string;
+  name_en?: string;
+  unit_ar?: string;
+  unit_en?: string;
+  cost_price?: number;
+  stock_qty?: number;
+  qty: number;
+  line_cost?: number;
+}
+
 export interface CatalogItem {
   id: number;
   type: 'service' | 'package' | 'product';
@@ -99,6 +112,13 @@ export interface CatalogItem {
   price: number;
   duration_min?: number;
   sessions_count: number;
+  fixed_material_cost?: number;
+  recipe_cost?: number;
+  per_session_material_cost?: number;
+  material_cost?: number;
+  estimated_profit?: number;
+  margin_pct?: number;
+  materials?: ServiceMaterial[];
   inventory_item_id: number | null;
   consumable_qty: number;
   linked_stock_qty?: number | null;
@@ -142,6 +162,8 @@ export interface Expense {
   category_en: string;
   description: string;
   amount: number;
+  payment_method?: string;
+  is_inventory_purchase?: number;
   created_at: string;
 }
 
@@ -158,6 +180,8 @@ export interface InvoiceItem {
   qty: number;
   unit_price: number;
   line_total: number;
+  unit_cost?: number;
+  cost_total?: number;
   commission_rate: number;
   commission_amount: number;
 }

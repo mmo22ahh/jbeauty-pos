@@ -66,8 +66,8 @@ export function SettingsCatalogPage({
   const [price, setPrice] = useState('1000');
   const [durationMin, setDurationMin] = useState('45');
   const [sessionsCount, setSessionsCount] = useState('1');
-  const [invId, setInvId] = useState('');
-  const [consumableQty, setConsumableQty] = useState('0');
+  const [fixedMaterialCost, setFixedMaterialCost] = useState('0');
+  const [materialsList, setMaterialsList] = useState<{ inventory_item_id: string; qty: string }[]>([]);
 
   const openAddModal = () => {
     setEditingItem(null);
@@ -79,8 +79,8 @@ export function SettingsCatalogPage({
     setPrice('1000');
     setDurationMin('45');
     setSessionsCount('1');
-    setInvId('');
-    setConsumableQty('0');
+    setFixedMaterialCost('0');
+    setMaterialsList([]);
     setShowModal(true);
   };
 
@@ -94,13 +94,36 @@ export function SettingsCatalogPage({
     setPrice(String(item.price));
     setDurationMin(String(item.duration_min || 45));
     setSessionsCount(String(item.sessions_count || 1));
-    setInvId(item.inventory_item_id ? String(item.inventory_item_id) : '');
-    setConsumableQty(String(item.consumable_qty || 0));
+    setFixedMaterialCost(String(item.fixed_material_cost || 0));
+    if (Array.isArray(item.materials) && item.materials.length > 0) {
+      setMaterialsList(
+        item.materials.map((m) => ({
+          inventory_item_id: String(m.inventory_item_id),
+          qty: String(m.qty),
+        }))
+      );
+    } else if (item.inventory_item_id && Number(item.consumable_qty || 0) > 0) {
+      setMaterialsList([
+        {
+          inventory_item_id: String(item.inventory_item_id),
+          qty: String(item.consumable_qty || 1),
+        },
+      ]);
+    } else {
+      setMaterialsList([]);
+    }
     setShowModal(true);
   };
 
   const handleSaveCatalog = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanedMaterials = materialsList
+      .filter((m) => Number(m.inventory_item_id) > 0 && Number(m.qty) > 0)
+      .map((m) => ({
+        inventory_item_id: Number(m.inventory_item_id),
+        qty: Number(m.qty),
+      }));
+
     const payload = {
       type: cType,
       category_ar: catAr,
@@ -110,8 +133,10 @@ export function SettingsCatalogPage({
       price: Number(price),
       duration_min: Number(durationMin) || 45,
       sessions_count: cType === 'package' ? Math.max(1, Number(sessionsCount)) : 1,
-      inventory_item_id: invId ? Number(invId) : null,
-      consumable_qty: invId ? Math.max(0, Number(consumableQty) || 1) : 0,
+      fixed_material_cost: Math.max(0, Number(fixedMaterialCost) || 0),
+      materials: cleanedMaterials,
+      inventory_item_id: cleanedMaterials[0]?.inventory_item_id ?? null,
+      consumable_qty: cleanedMaterials[0]?.qty ?? 0,
     };
 
     if (editingItem) {
@@ -122,6 +147,19 @@ export function SettingsCatalogPage({
     setShowModal(false);
     await onRefreshBootstrap();
   };
+
+  const liveRecipeCost = materialsList.reduce((sum, row) => {
+    const inv = inventory.find((x) => x.id === Number(row.inventory_item_id));
+    return sum + (Number(inv?.cost_price || 0) * Math.max(0, Number(row.qty) || 0));
+  }, 0);
+  const livePerSessionMatCost = Math.round((liveRecipeCost + Math.max(0, Number(fixedMaterialCost) || 0)) * 100) / 100;
+  const liveTotalMatCost =
+    cType === 'package'
+      ? Math.round(livePerSessionMatCost * Math.max(1, Number(sessionsCount) || 1) * 100) / 100
+      : livePerSessionMatCost;
+  const livePriceNum = Number(price) || 0;
+  const liveProfit = Math.round((livePriceNum - liveTotalMatCost) * 100) / 100;
+  const liveMarginPct = livePriceNum > 0 ? Math.round((liveProfit / livePriceNum) * 1000) / 10 : 0;
 
   const handleDeleteCatalog = async (id: number) => {
     if (!window.confirm(lang === 'ar' ? 'هل تريد حذف هذا البند من الكتالوج؟' : 'Remove this item from catalog?')) {
@@ -541,41 +579,68 @@ export function SettingsCatalogPage({
                   <th>{t.item}</th>
                   <th>{lang === 'ar' ? 'النوع' : 'Type'}</th>
                   <th>{t.price}</th>
-                  <th>{t.sessions}</th>
+                  <th>{lang === 'ar' ? 'تكلفة الخامات' : 'Material Cost'}</th>
+                  <th>{lang === 'ar' ? 'صافي المكسب' : 'Est. Profit'}</th>
                   <th></th>
                 </tr>
               </thead>
               <tbody>
-                {catalog.map((item) => (
-                  <tr key={item.id}>
-                    <td>
-                      <div style={{ fontWeight: 700 }}>{item.name_ar}</div>
-                      <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                        {item.name_en} • {lang === 'ar' ? item.category_ar : item.category_en}
-                      </div>
-                    </td>
-                    <td>
-                      <span className="catalog-tag">
-                        {item.type === 'service' ? t.services : item.type === 'package' ? t.packages : t.products}
-                      </span>
-                    </td>
-                    <td className="tabular" style={{ fontWeight: 800, color: 'var(--accent)' }}>
-                      {formatMoney(item.price, lang)}
-                    </td>
-                    <td className="tabular">{item.sessions_count}</td>
-                    <td style={{ textAlign: 'end' }}>
-                      <div style={{ display: 'inline-flex', gap: 6 }}>
-                        <button className="btn btn-secondary btn-sm" onClick={() => openEditModal(item)}>
-                          <Pencil size={14} />
-                          {t.edit}
-                        </button>
-                        <button className="btn btn-danger btn-sm" onClick={() => handleDeleteCatalog(item.id)}>
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                {catalog.map((item) => {
+                  const matCost = Number(item.material_cost || 0);
+                  const estProfit = Number(item.estimated_profit ?? item.price - matCost);
+                  const marginPct = Number(item.margin_pct ?? (item.price > 0 ? Math.round((estProfit / item.price) * 1000) / 10 : 0));
+                  return (
+                    <tr key={item.id}>
+                      <td>
+                        <div style={{ fontWeight: 700 }}>{item.name_ar}</div>
+                        <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                          {item.name_en} • {lang === 'ar' ? item.category_ar : item.category_en}
+                          {item.type === 'package' ? ` (${item.sessions_count} ${t.sessions})` : ''}
+                        </div>
+                      </td>
+                      <td>
+                        <span className="catalog-tag">
+                          {item.type === 'service' ? t.services : item.type === 'package' ? t.packages : t.products}
+                        </span>
+                      </td>
+                      <td className="tabular" style={{ fontWeight: 800, color: 'var(--accent)' }}>
+                        {formatMoney(item.price, lang)}
+                      </td>
+                      <td className="tabular" style={{ fontWeight: 700, color: matCost > 0 ? 'var(--text)' : 'var(--text-muted)' }}>
+                        {matCost > 0 ? formatMoney(matCost, lang) : lang === 'ar' ? 'غير محددة' : 'Not set'}
+                        {(item.materials?.length || 0) > 0 && (
+                          <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                            {item.materials!.length} {lang === 'ar' ? 'صنف مخزون' : 'stock items'}
+                          </div>
+                        )}
+                      </td>
+                      <td className="tabular">
+                        <span
+                          style={{
+                            fontWeight: 800,
+                            color: estProfit <= 0 ? 'var(--rose)' : 'var(--emerald)',
+                          }}
+                        >
+                          {formatMoney(estProfit, lang)}
+                        </span>
+                        <div style={{ fontSize: '0.74rem', color: marginPct < 30 ? 'var(--rose)' : 'var(--text-muted)', fontWeight: 700 }}>
+                          {marginPct}%
+                        </div>
+                      </td>
+                      <td style={{ textAlign: 'end' }}>
+                        <div style={{ display: 'inline-flex', gap: 6 }}>
+                          <button className="btn btn-secondary btn-sm" onClick={() => openEditModal(item)}>
+                            <Pencil size={14} />
+                            {t.edit}
+                          </button>
+                          <button className="btn btn-danger btn-sm" onClick={() => handleDeleteCatalog(item.id)}>
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -863,21 +928,125 @@ export function SettingsCatalogPage({
                   </div>
                 ) : null}
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 10 }}>
-                <div>
-                  <label className="form-label">{t.consumables} / {t.retail}</label>
-                  <select className="select" value={invId} onChange={(e) => setInvId(e.target.value)}>
-                    <option value="">—</option>
-                    {inventory.map((inv) => (
-                      <option key={inv.id} value={inv.id}>
-                        {lang === 'ar' ? inv.name_ar : inv.name_en}
-                      </option>
-                    ))}
-                  </select>
+              <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12, display: 'grid', gap: 10 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <strong style={{ fontSize: '0.9rem', color: 'var(--accent)' }}>
+                    {lang === 'ar' ? 'تكلفة الخامات والمكسب للخدمة' : 'Material Cost & Profit'}
+                  </strong>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() =>
+                      setMaterialsList((prev) => [
+                        ...prev,
+                        { inventory_item_id: inventory[0] ? String(inventory[0].id) : '', qty: '1' },
+                      ])
+                    }
+                    disabled={inventory.length === 0}
+                  >
+                    <PlusCircle size={13} />
+                    {lang === 'ar' ? 'إضافة خامة من المخزون' : 'Add Stock Material'}
+                  </button>
                 </div>
+
                 <div>
-                  <label className="form-label">{t.qty}</label>
-                  <input type="number" min={0} className="input tabular" value={consumableQty} onChange={(e) => setConsumableQty(e.target.value)} />
+                  <label className="form-label">
+                    {cType === 'package'
+                      ? lang === 'ar'
+                        ? 'تكلفة خامات إضافية/ثابتة للجلسة الواحدة (ج.م)'
+                        : 'Fixed Material Cost Per Session (EGP)'
+                      : lang === 'ar'
+                        ? 'تكلفة خامات ثابتة/إضافية للجلسة (ج.م) — اختياري'
+                        : 'Fixed / Direct Material Cost (EGP)'}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.5"
+                    className="input tabular"
+                    value={fixedMaterialCost}
+                    onChange={(e) => setFixedMaterialCost(e.target.value)}
+                    placeholder="0"
+                  />
+                </div>
+
+                {materialsList.length > 0 && (
+                  <div style={{ display: 'grid', gap: 8 }}>
+                    {materialsList.map((row, idx) => {
+                      const invItem = inventory.find((x) => x.id === Number(row.inventory_item_id));
+                      const lineCost = Math.round(Number(invItem?.cost_price || 0) * Math.max(0, Number(row.qty) || 0) * 100) / 100;
+                      return (
+                        <div key={idx} style={{ display: 'grid', gridTemplateColumns: '2fr 0.8fr auto auto', gap: 8, alignItems: 'center' }}>
+                          <select
+                            className="select"
+                            value={row.inventory_item_id}
+                            onChange={(e) =>
+                              setMaterialsList((prev) =>
+                                prev.map((it, i) => (i === idx ? { ...it, inventory_item_id: e.target.value } : it))
+                              )
+                            }
+                          >
+                            <option value="">—</option>
+                            {inventory.map((inv) => (
+                              <option key={inv.id} value={inv.id}>
+                                {lang === 'ar' ? inv.name_ar : inv.name_en} ({inv.cost_price} ج.م / {lang === 'ar' ? inv.unit_ar : inv.unit_en})
+                              </option>
+                            ))}
+                          </select>
+                          <input
+                            type="number"
+                            min={0}
+                            step="0.1"
+                            className="input tabular"
+                            value={row.qty}
+                            onChange={(e) =>
+                              setMaterialsList((prev) =>
+                                prev.map((it, i) => (i === idx ? { ...it, qty: e.target.value } : it))
+                              )
+                            }
+                          />
+                          <span className="tabular" style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                            {formatMoney(lineCost, lang)}
+                          </span>
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            onClick={() => setMaterialsList((prev) => prev.filter((_, i) => i !== idx))}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Instant Margin & Net Profit Preview */}
+                <div
+                  style={{
+                    padding: '10px 13px',
+                    borderRadius: 10,
+                    background: liveProfit <= 0 ? 'var(--rose-soft)' : 'var(--emerald-soft)',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: 8,
+                    fontSize: '0.84rem',
+                  }}
+                >
+                  <div>
+                    <span style={{ color: 'var(--text-muted)' }}>{lang === 'ar' ? 'إجمالي الخامات:' : 'Materials:'}</span>{' '}
+                    <strong className="tabular">{formatMoney(liveTotalMatCost, lang)}</strong>
+                    {cType === 'package' && Number(sessionsCount) > 1 && (
+                      <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                        {' '}({formatMoney(livePerSessionMatCost, lang)} × {sessionsCount})
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ color: liveProfit <= 0 ? 'var(--rose)' : 'var(--emerald)', fontWeight: 800 }}>
+                    {lang === 'ar' ? 'المكسب:' : 'Profit:'} <span className="tabular">{formatMoney(liveProfit, lang)}</span> ({liveMarginPct}%)
+                  </div>
                 </div>
               </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 6 }}>

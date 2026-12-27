@@ -647,8 +647,17 @@ class ApiClient(private val context: Context) {
         sendJson("POST", "/shifts/$id/close", body, allowOfflineQueue = false)
     }
 
-    suspend fun createExpense(description: String, amount: Double, method: String) {
+    suspend fun createExpense(
+        description: String,
+        amount: Double,
+        method: String,
+        categoryAr: String = "مصروفات تشغيلية",
+        isInventoryPurchase: Int = 0,
+    ) {
         val body = JSONObject().apply {
+            put("category_ar", categoryAr)
+            put("category_en", categoryAr)
+            put("is_inventory_purchase", isInventoryPurchase)
             put("description", description)
             put("amount", amount)
             put("payment_method", method)
@@ -750,8 +759,94 @@ class ApiClient(private val context: Context) {
         )
     }
 
+    suspend fun getAccountingSummary(from: String, to: String, allTime: Boolean = false): AccountingSummary {
+        val q = "/accounting/summary?from=$from&to=$to${if (allTime) "&all=1" else ""}"
+        val obj = JSONObject(getJsonText(q))
+        val ov = obj.optJSONObject("overview") ?: JSONObject()
+        val svcs = parseList(obj.optJSONArray("serviceBreakdown")) { s ->
+            ServiceProfitRow(
+                nameAr = s.optString("name_ar"),
+                qty = s.optInt("qty", 0),
+                salesTotal = s.optDouble("sales_total", 0.0),
+                costTotal = s.optDouble("cost_total", 0.0),
+                commissionTotal = s.optDouble("commission_total", 0.0),
+                netProfit = s.optDouble("net_profit", 0.0),
+                marginPct = s.optDouble("margin_pct", 0.0),
+            )
+        }
+        val staff = parseList(obj.optJSONArray("staffCommissions")) { st ->
+            StaffCommissionSummary(
+                nameAr = st.optString("name_ar"),
+                sessionsCount = st.optInt("sessions_count", 0),
+                salesTotal = st.optDouble("sales_total", 0.0),
+                commissionTotal = st.optDouble("commission_total", 0.0),
+            )
+        }
+        val expCats = parseList(obj.optJSONArray("expensesByCategory")) { ex ->
+            ExpenseCategorySummary(
+                categoryAr = ex.optString("category_ar"),
+                isInventoryPurchase = ex.optBoolean("is_inventory_purchase", false),
+                total = ex.optDouble("total", 0.0),
+                count = ex.optInt("count", 0),
+            )
+        }
+        return AccountingSummary(
+            grossSales = ov.optDouble("grossSales", 0.0),
+            totalDiscounts = ov.optDouble("totalDiscounts", 0.0),
+            netSales = ov.optDouble("netSales", 0.0),
+            totalCollected = ov.optDouble("totalCollected", 0.0),
+            allTimeReceivables = ov.optDouble("allTimeReceivables", 0.0),
+            materialCostCogs = ov.optDouble("materialCostCogs", 0.0),
+            grossProfit = ov.optDouble("grossProfit", 0.0),
+            grossMarginPct = ov.optDouble("grossMarginPct", 0.0),
+            totalCommissions = ov.optDouble("totalCommissions", 0.0),
+            operatingExpenses = ov.optDouble("operatingExpenses", 0.0),
+            inventoryPurchases = ov.optDouble("inventoryPurchases", 0.0),
+            netProfit = ov.optDouble("netProfit", 0.0),
+            netMarginPct = ov.optDouble("netMarginPct", 0.0),
+            netCashFlow = ov.optDouble("netCashFlow", 0.0),
+            inventoryValuation = ov.optDouble("inventoryValuation", 0.0),
+            invoicesCount = ov.optInt("invoicesCount", 0),
+            services = svcs,
+            staffCommissions = staff,
+            expensesByCategory = expCats,
+        )
+    }
+
+    suspend fun getInventoryOptions(): List<InventoryOption> {
+        val arr = JSONArray(getJsonText("/inventory"))
+        return parseList(arr) { o ->
+            InventoryOption(
+                id = o.optInt("id"),
+                nameAr = o.optString("name_ar"),
+                unitAr = o.optString("unit_ar", "قطعة"),
+                costPrice = o.optDouble("cost_price", 0.0),
+                stockQty = o.optDouble("stock_qty", 0.0),
+            )
+        }
+    }
+
     // ==================== CATALOG & SETTINGS ====================
-    suspend fun createCatalogItem(type: String, categoryAr: String, nameAr: String, price: Double, durationMin: Int, sessionsCount: Int) {
+    suspend fun createCatalogItem(
+        type: String,
+        categoryAr: String,
+        nameAr: String,
+        price: Double,
+        durationMin: Int,
+        sessionsCount: Int,
+        fixedMaterialCost: Double = 0.0,
+        materials: List<Pair<Int, Double>> = emptyList(),
+    ) {
+        val matArr = JSONArray().apply {
+            materials.forEach { (invId, qty) ->
+                if (invId > 0 && qty > 0) {
+                    put(JSONObject().apply {
+                        put("inventory_item_id", invId)
+                        put("qty", qty)
+                    })
+                }
+            }
+        }
         val body = JSONObject().apply {
             put("type", type)
             put("category_ar", categoryAr)
@@ -761,11 +856,33 @@ class ApiClient(private val context: Context) {
             put("price", price)
             put("duration_min", durationMin)
             put("sessions_count", sessionsCount)
+            put("fixed_material_cost", fixedMaterialCost)
+            put("materials", matArr)
         }
         sendJson("POST", "/catalog", body)
     }
 
-    suspend fun updateCatalogItem(id: Int, type: String, categoryAr: String, nameAr: String, price: Double, durationMin: Int, sessionsCount: Int) {
+    suspend fun updateCatalogItem(
+        id: Int,
+        type: String,
+        categoryAr: String,
+        nameAr: String,
+        price: Double,
+        durationMin: Int,
+        sessionsCount: Int,
+        fixedMaterialCost: Double = 0.0,
+        materials: List<Pair<Int, Double>> = emptyList(),
+    ) {
+        val matArr = JSONArray().apply {
+            materials.forEach { (invId, qty) ->
+                if (invId > 0 && qty > 0) {
+                    put(JSONObject().apply {
+                        put("inventory_item_id", invId)
+                        put("qty", qty)
+                    })
+                }
+            }
+        }
         val body = JSONObject().apply {
             put("type", type)
             put("category_ar", categoryAr)
@@ -775,6 +892,8 @@ class ApiClient(private val context: Context) {
             put("price", price)
             put("duration_min", durationMin)
             put("sessions_count", sessionsCount)
+            put("fixed_material_cost", fixedMaterialCost)
+            put("materials", matArr)
         }
         sendJson("PUT", "/catalog/$id", body)
     }
@@ -884,17 +1003,40 @@ class ApiClient(private val context: Context) {
         active = o.optInt("active", 1) == 1,
     )
 
-    private fun parseCatalogItem(o: JSONObject) = CatalogItem(
-        id = o.optInt("id"),
-        type = o.optString("type", "service"),
-        categoryAr = o.optString("category_ar"),
-        categoryEn = o.optString("category_en"),
-        nameAr = o.optString("name_ar"),
-        nameEn = o.optString("name_en"),
-        price = o.optDouble("price", 0.0),
-        durationMin = o.optInt("duration_min", 30),
-        sessionsCount = o.optInt("sessions_count", 1),
-    )
+    private fun parseCatalogItem(o: JSONObject): CatalogItem {
+        val price = o.optDouble("price", 0.0)
+        val matCost = o.optDouble("material_cost", 0.0)
+        val estProfit = if (o.has("estimated_profit")) o.optDouble("estimated_profit", price - matCost) else (price - matCost)
+        val margin = if (o.has("margin_pct")) o.optDouble("margin_pct", 0.0) else if (price > 0) kotlin.math.round(((estProfit / price) * 1000.0)) / 10.0 else 0.0
+        val mats = parseList(o.optJSONArray("materials")) { m ->
+            ServiceMaterial(
+                id = m.optInt("id", 0),
+                inventoryItemId = m.optInt("inventory_item_id", 0),
+                nameAr = m.optString("name_ar"),
+                nameEn = m.optString("name_en"),
+                unitAr = m.optString("unit_ar"),
+                costPrice = m.optDouble("cost_price", 0.0),
+                qty = m.optDouble("qty", 0.0),
+                lineCost = m.optDouble("line_cost", 0.0),
+            )
+        }
+        return CatalogItem(
+            id = o.optInt("id"),
+            type = o.optString("type", "service"),
+            categoryAr = o.optString("category_ar"),
+            categoryEn = o.optString("category_en"),
+            nameAr = o.optString("name_ar"),
+            nameEn = o.optString("name_en"),
+            price = price,
+            durationMin = o.optInt("duration_min", 30),
+            sessionsCount = o.optInt("sessions_count", 1),
+            fixedMaterialCost = o.optDouble("fixed_material_cost", 0.0),
+            materialCost = matCost,
+            estimatedProfit = estProfit,
+            marginPct = margin,
+            materials = mats,
+        )
+    }
 
     private fun parseClient(o: JSONObject) = Client(
         id = o.optInt("id"),

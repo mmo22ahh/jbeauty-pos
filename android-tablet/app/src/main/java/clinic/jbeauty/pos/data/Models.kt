@@ -51,6 +51,17 @@ data class StaffMember(
     val active: Boolean = true,
 )
 
+data class ServiceMaterial(
+    val id: Int = 0,
+    val inventoryItemId: Int = 0,
+    val nameAr: String = "",
+    val nameEn: String = "",
+    val unitAr: String = "",
+    val costPrice: Double = 0.0,
+    val qty: Double = 0.0,
+    val lineCost: Double = 0.0,
+)
+
 data class CatalogItem(
     val id: Int,
     val type: String = "service", // service | package | product
@@ -61,6 +72,19 @@ data class CatalogItem(
     val price: Double = 0.0,
     val durationMin: Int = 30,
     val sessionsCount: Int = 1,
+    val fixedMaterialCost: Double = 0.0,
+    val materialCost: Double = 0.0,
+    val estimatedProfit: Double = 0.0,
+    val marginPct: Double = 0.0,
+    val materials: List<ServiceMaterial> = emptyList(),
+)
+
+data class InventoryOption(
+    val id: Int,
+    val nameAr: String,
+    val unitAr: String,
+    val costPrice: Double,
+    val stockQty: Double,
 )
 
 data class Client(
@@ -284,6 +308,52 @@ data class LedgerResponse(
     val byMethodIn: Map<String, Double>,
     val byMethodOut: Map<String, Double>,
     val entries: List<LedgerEntry>,
+)
+
+data class ServiceProfitRow(
+    val nameAr: String,
+    val qty: Int,
+    val salesTotal: Double,
+    val costTotal: Double,
+    val commissionTotal: Double,
+    val netProfit: Double,
+    val marginPct: Double,
+)
+
+data class ExpenseCategorySummary(
+    val categoryAr: String,
+    val isInventoryPurchase: Boolean,
+    val total: Double,
+    val count: Int,
+)
+
+data class StaffCommissionSummary(
+    val nameAr: String,
+    val sessionsCount: Int,
+    val salesTotal: Double,
+    val commissionTotal: Double,
+)
+
+data class AccountingSummary(
+    val grossSales: Double = 0.0,
+    val totalDiscounts: Double = 0.0,
+    val netSales: Double = 0.0,
+    val totalCollected: Double = 0.0,
+    val allTimeReceivables: Double = 0.0,
+    val materialCostCogs: Double = 0.0,
+    val grossProfit: Double = 0.0,
+    val grossMarginPct: Double = 0.0,
+    val totalCommissions: Double = 0.0,
+    val operatingExpenses: Double = 0.0,
+    val inventoryPurchases: Double = 0.0,
+    val netProfit: Double = 0.0,
+    val netMarginPct: Double = 0.0,
+    val netCashFlow: Double = 0.0,
+    val inventoryValuation: Double = 0.0,
+    val invoicesCount: Int = 0,
+    val services: List<ServiceProfitRow> = emptyList(),
+    val staffCommissions: List<StaffCommissionSummary> = emptyList(),
+    val expensesByCategory: List<ExpenseCategorySummary> = emptyList(),
 )
 
 data class DailyReport(

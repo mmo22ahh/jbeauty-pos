@@ -47,10 +47,10 @@ router.get('/android-update', (_req, res) => {
     // fallback below
   }
   res.json({
-    versionCode: 205,
-    versionName: '2.0.5',
+    versionCode: 206,
+    versionName: '2.0.6',
     apkUrl: 'https://jbeauty-pos.vercel.app/downloads/jBeauty.apk',
-    notesAr: 'إشعارات أندرويد أصلية وفورية فور وصول أي حجز أونلاين جديد حتى عند إغلاق التطبيق.',
+    notesAr: 'إضافة حاسبة تكلفة الخامات لكل خدمة وقائمة الأرباح والخسائر (P&L) في الحسابات.',
   });
 });
 
@@ -144,6 +144,152 @@ async function adjustStockWithLog(inventoryItemId, delta, reason) {
   }
 }
 
+async function enrichCatalogRows(rows) {
+  if (!Array.isArray(rows) || rows.length === 0) return [];
+  const [matRows, invRows] = await Promise.all([
+    dbAll(
+      `SELECT sm.id, sm.catalog_id, sm.inventory_item_id, sm.qty,
+              inv.name_ar, inv.name_en, inv.unit_ar, inv.unit_en, inv.cost_price, inv.stock_qty
+       FROM service_materials sm
+       JOIN inventory_items inv ON inv.id = sm.inventory_item_id
+       ORDER BY sm.id ASC`
+    ),
+    dbAll('SELECT id, cost_price FROM inventory_items'),
+  ]);
+
+  const invCostMap = new Map(invRows.map((r) => [Number(r.id), roundMoney(r.cost_price)]));
+  const matsByCatalog = new Map();
+  for (const m of matRows) {
+    const cid = Number(m.catalog_id);
+    if (!matsByCatalog.has(cid)) matsByCatalog.set(cid, []);
+    const qty = Number(m.qty || 0);
+    const unitCost = roundMoney(m.cost_price);
+    matsByCatalog.get(cid).push({
+      id: Number(m.id),
+      inventory_item_id: Number(m.inventory_item_id),
+      name_ar: m.name_ar,
+      name_en: m.name_en,
+      unit_ar: m.unit_ar,
+      unit_en: m.unit_en,
+      cost_price: unitCost,
+      stock_qty: Number(m.stock_qty || 0),
+      qty,
+      line_cost: roundMoney(qty * unitCost),
+    });
+  }
+
+  return rows.map((c) => {
+    const cid = Number(c.id);
+    const materials = matsByCatalog.get(cid) || [];
+    const fixedCost = roundMoney(c.fixed_material_cost || 0);
+    let recipeCost = roundMoney(materials.reduce((s, m) => s + m.line_cost, 0));
+
+    if (materials.length === 0 && c.inventory_item_id) {
+      const unitCost = invCostMap.get(Number(c.inventory_item_id)) || 0;
+      const legacyQty = Number(c.consumable_qty || 0);
+      if (legacyQty > 0) {
+        recipeCost = roundMoney(legacyQty * unitCost);
+      } else if (c.type === 'product' && fixedCost === 0) {
+        recipeCost = unitCost;
+      }
+    }
+
+    const perSessionCost = roundMoney(recipeCost + fixedCost);
+    const sessMultiplier = c.type === 'package' ? Math.max(1, Number(c.sessions_count || 1)) : 1;
+    const materialCost = roundMoney(perSessionCost * sessMultiplier);
+    const sellPrice = roundMoney(c.price || 0);
+    const estimatedProfit = roundMoney(sellPrice - materialCost);
+    const marginPct = sellPrice > 0 ? Math.round((estimatedProfit / sellPrice) * 1000) / 10 : 0;
+
+    return {
+      ...c,
+      fixed_material_cost: fixedCost,
+      recipe_cost: recipeCost,
+      per_session_material_cost: perSessionCost,
+      material_cost: materialCost,
+      estimated_profit: estimatedProfit,
+      margin_pct: marginPct,
+      materials,
+    };
+  });
+}
+
+async function getCatalogCostAndDeductions(catRow) {
+  if (!catRow) return { unitCost: 0, perSessionCost: 0, deductions: [] };
+  const matRows = await dbAll(
+    `SELECT sm.inventory_item_id, sm.qty, inv.cost_price
+     FROM service_materials sm
+     JOIN inventory_items inv ON inv.id = sm.inventory_item_id
+     WHERE sm.catalog_id = ?`,
+    [Number(catRow.id)]
+  );
+
+  const deductions = [];
+  let recipeCost = 0;
+
+  if (matRows.length > 0) {
+    for (const m of matRows) {
+      const q = Number(m.qty || 0);
+      if (q > 0) {
+        deductions.push({ inventory_item_id: Number(m.inventory_item_id), qty: q });
+        recipeCost = roundMoney(recipeCost + q * Number(m.cost_price || 0));
+      }
+    }
+  } else if (catRow.inventory_item_id) {
+    const inv = await dbGet('SELECT cost_price FROM inventory_items WHERE id = ?', [Number(catRow.inventory_item_id)]);
+    const invCost = Number(inv?.cost_price || 0);
+    const q = Number(catRow.consumable_qty || 0);
+    if (q > 0) {
+      deductions.push({ inventory_item_id: Number(catRow.inventory_item_id), qty: q });
+      recipeCost = roundMoney(q * invCost);
+    } else if (catRow.type === 'product' && Number(catRow.fixed_material_cost || 0) === 0) {
+      deductions.push({ inventory_item_id: Number(catRow.inventory_item_id), qty: 1 });
+      recipeCost = roundMoney(invCost);
+    }
+  }
+
+  const fixedCost = roundMoney(catRow.fixed_material_cost || 0);
+  const perSessionCost = roundMoney(recipeCost + fixedCost);
+  const sessMultiplier = catRow.type === 'package' ? Math.max(1, Number(catRow.sessions_count || 1)) : 1;
+  return {
+    unitCost: roundMoney(perSessionCost * sessMultiplier),
+    perSessionCost,
+    deductions,
+  };
+}
+
+async function saveCatalogMaterials(catalogId, materials, legacyInvId = null, legacyQty = 0) {
+  await dbRun('DELETE FROM service_materials WHERE catalog_id = ?', [catalogId]);
+
+  const byInv = new Map();
+  if (Array.isArray(materials) && materials.length > 0) {
+    for (const m of materials) {
+      const invId = Number(m?.inventory_item_id || 0);
+      const q = Number(m?.qty || 0);
+      if (invId > 0 && q > 0) {
+        byInv.set(invId, roundMoney((byInv.get(invId) || 0) + q));
+      }
+    }
+  } else if (legacyInvId && Number(legacyQty) > 0) {
+    byInv.set(Number(legacyInvId), Number(legacyQty));
+  }
+
+  for (const [invId, q] of byInv.entries()) {
+    await dbRun('INSERT INTO service_materials (catalog_id, inventory_item_id, qty) VALUES (?, ?, ?)', [
+      catalogId,
+      invId,
+      q,
+    ]);
+  }
+
+  const first = Array.from(byInv.entries())[0];
+  await dbRun('UPDATE catalog SET inventory_item_id = ?, consumable_qty = ? WHERE id = ?', [
+    first ? first[0] : legacyInvId ? Number(legacyInvId) : null,
+    first ? first[1] : legacyInvId ? Number(legacyQty) || 0 : 0,
+    catalogId,
+  ]);
+}
+
 async function generateInvoiceNo() {
   const year = new Date().getFullYear();
   const row = await dbGet('SELECT MAX(id) as maxId FROM invoices');
@@ -209,11 +355,12 @@ router.get(
       dbGet('SELECT * FROM clinic_settings WHERE id = 1'),
     ]);
 
+    const enrichedCatalog = await enrichCatalogRows(catalog);
     const safeSettings = settings ? { ...settings, github_token: settings.github_token ? '***' : '' } : null;
 
     res.json({
       shift,
-      catalog,
+      catalog: enrichedCatalog,
       staff,
       clients,
       lowStockCount: Number(lowStockRow?.c || 0),
@@ -307,7 +454,11 @@ router.get(
       activePackagesRow,
       clientsCountRow,
       totalCommissionsRow,
+      totalCostRow,
+      totalBilledRow,
       totalExpensesRow,
+      operatingExpensesRow,
+      inventoryPurchaseRow,
       paymentBreakdown,
       topServices,
       lowStock,
@@ -329,7 +480,16 @@ router.get(
          JOIN invoices i ON i.id = ii.invoice_id
          WHERE COALESCE(i.is_refunded, 0) = 0`
       ),
+      dbGet(
+        `SELECT COALESCE(SUM(ii.cost_total), 0) as total
+         FROM invoice_items ii
+         JOIN invoices i ON i.id = ii.invoice_id
+         WHERE COALESCE(i.is_refunded, 0) = 0`
+      ),
+      dbGet('SELECT COALESCE(SUM(total), 0) as total FROM invoices WHERE COALESCE(is_refunded, 0) = 0'),
       dbGet('SELECT COALESCE(SUM(amount), 0) as total FROM expenses'),
+      dbGet('SELECT COALESCE(SUM(amount), 0) as total FROM expenses WHERE COALESCE(is_inventory_purchase, 0) = 0'),
+      dbGet('SELECT COALESCE(SUM(amount), 0) as total FROM expenses WHERE COALESCE(is_inventory_purchase, 0) = 1'),
       dbAll(
         `SELECT method, COALESCE(SUM(amount), 0) as total, COUNT(*) as count
          FROM invoice_payments
@@ -391,17 +551,26 @@ router.get(
       });
     }
 
+    const totalBilledVal = roundMoney(totalBilledRow?.total || 0);
+    const totalCostVal = roundMoney(totalCostRow?.total || 0);
+    const totalCommissionsVal = roundMoney(totalCommissionsRow?.total || 0);
+    const operatingExpensesVal = roundMoney(operatingExpensesRow?.total || 0);
+
     res.json({
       shift,
       kpis: {
         totalCollected: Number(revenueRow?.total || 0),
         todayCollected: Number(todayRevenueRow?.total || 0),
+        totalBilled: totalBilledVal,
         totalReceivables: Number(totalReceivablesRow?.total || 0),
         activePackages: Number(activePackagesRow?.c || 0),
         clientsCount: Number(clientsCountRow?.c || 0),
-        totalCommissions: Number(totalCommissionsRow?.total || 0),
+        totalMaterialCost: totalCostVal,
+        totalCommissions: totalCommissionsVal,
         totalExpenses: Number(totalExpensesRow?.total || 0),
-        netProfit: Number(revenueRow?.total || 0) - Number(totalExpensesRow?.total || 0),
+        operatingExpenses: operatingExpensesVal,
+        inventoryPurchases: roundMoney(inventoryPurchaseRow?.total || 0),
+        netProfit: roundMoney(totalBilledVal - totalCostVal - totalCommissionsVal - operatingExpensesVal),
       },
       paymentBreakdown,
       topServices,
@@ -630,7 +799,7 @@ router.get(
        WHERE c.active = 1
        ORDER BY c.type, c.category_ar, c.name_ar`
     );
-    res.json(rows);
+    res.json(await enrichCatalogRows(rows));
   })
 );
 
@@ -646,15 +815,17 @@ router.post(
       price,
       duration_min = 45,
       sessions_count = 1,
+      fixed_material_cost = 0,
       inventory_item_id = null,
       consumable_qty = 0,
+      materials = null,
     } = req.body;
     if (!type || !name_ar || !name_en || price == null) {
       return res.status(400).json({ error: 'Missing required catalog fields' });
     }
     const info = await dbRun(
-      `INSERT INTO catalog (type, category_ar, category_en, name_ar, name_en, price, duration_min, sessions_count, inventory_item_id, consumable_qty)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO catalog (type, category_ar, category_en, name_ar, name_en, price, duration_min, sessions_count, fixed_material_cost, inventory_item_id, consumable_qty)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         type,
         category_ar || 'عام',
@@ -664,11 +835,15 @@ router.post(
         Number(price),
         Number(duration_min) || 45,
         Number(sessions_count) || 1,
+        Math.max(0, roundMoney(fixed_material_cost)),
         inventory_item_id ? Number(inventory_item_id) : null,
         Number(consumable_qty) || 0,
       ]
     );
-    res.status(201).json(await dbGet('SELECT * FROM catalog WHERE id = ?', [info.lastInsertRowid]));
+    await saveCatalogMaterials(info.lastInsertRowid, materials, inventory_item_id, consumable_qty);
+    const created = await dbGet('SELECT * FROM catalog WHERE id = ?', [info.lastInsertRowid]);
+    const [enriched] = await enrichCatalogRows(created ? [created] : []);
+    res.status(201).json(enriched || created);
   })
 );
 
@@ -685,13 +860,15 @@ router.put(
       price,
       duration_min = 45,
       sessions_count = 1,
+      fixed_material_cost = 0,
       inventory_item_id = null,
       consumable_qty = 0,
+      materials = null,
     } = req.body;
     await dbRun(
       `UPDATE catalog
        SET type = ?, category_ar = ?, category_en = ?, name_ar = ?, name_en = ?, price = ?,
-           duration_min = ?, sessions_count = ?, inventory_item_id = ?, consumable_qty = ?
+           duration_min = ?, sessions_count = ?, fixed_material_cost = ?, inventory_item_id = ?, consumable_qty = ?
        WHERE id = ?`,
       [
         type,
@@ -702,12 +879,18 @@ router.put(
         Number(price),
         Number(duration_min) || 45,
         Number(sessions_count) || 1,
+        Math.max(0, roundMoney(fixed_material_cost)),
         inventory_item_id ? Number(inventory_item_id) : null,
         Number(consumable_qty) || 0,
         id,
       ]
     );
-    res.json(await dbGet('SELECT * FROM catalog WHERE id = ?', [id]));
+    if (Array.isArray(materials) || inventory_item_id !== undefined) {
+      await saveCatalogMaterials(id, materials, inventory_item_id, consumable_qty);
+    }
+    const updated = await dbGet('SELECT * FROM catalog WHERE id = ?', [id]);
+    const [enriched] = await enrichCatalogRows(updated ? [updated] : []);
+    res.json(enriched || updated);
   })
 );
 
@@ -835,18 +1018,23 @@ router.post(
         }
       }
 
+      const costInfo = await getCatalogCostAndDeductions(cat);
+      const unitCost = item.unit_cost != null ? roundMoney(item.unit_cost) : costInfo.unitCost;
+      const costTotal = roundMoney(unitCost * qty);
+
       preparedItems.push({
         catalog_id: cat?.id || null,
         item_type: cat?.type || item.item_type || 'service',
         name_ar: cat?.name_ar || item.name_ar,
         name_en: cat?.name_en || item.name_en,
         sessions_count: cat?.sessions_count || 1,
-        inventory_item_id: cat?.inventory_item_id || null,
-        consumable_qty: cat?.consumable_qty || 0,
+        deductions: costInfo.deductions,
         staff_id: staffId,
         qty,
         unit_price: unitPrice,
         line_total: lineTotal,
+        unit_cost: unitCost,
+        cost_total: costTotal,
         commission_rate: commissionRate,
         commission_amount: commissionAmount,
       });
@@ -907,8 +1095,8 @@ router.post(
 
     for (const it of preparedItems) {
       await dbRun(
-        `INSERT INTO invoice_items (invoice_id, catalog_id, item_type, name_ar, name_en, staff_id, qty, unit_price, line_total, commission_rate, commission_amount)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO invoice_items (invoice_id, catalog_id, item_type, name_ar, name_en, staff_id, qty, unit_price, line_total, unit_cost, cost_total, commission_rate, commission_amount)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           invoiceId,
           it.catalog_id,
@@ -919,13 +1107,17 @@ router.post(
           it.qty,
           it.unit_price,
           it.line_total,
+          it.unit_cost,
+          it.cost_total,
           it.commission_rate,
           it.commission_amount,
         ]
       );
 
-      if (it.inventory_item_id && it.consumable_qty > 0 && it.item_type !== 'package') {
-        await adjustStockWithLog(it.inventory_item_id, -(it.consumable_qty * it.qty), `فاتورة ${invoiceNo} — ${it.name_ar}`);
+      if (it.deductions?.length > 0 && it.item_type !== 'package') {
+        for (const ded of it.deductions) {
+          await adjustStockWithLog(ded.inventory_item_id, -(ded.qty * it.qty), `فاتورة ${invoiceNo} — ${it.name_ar}`);
+        }
       }
 
       if (it.item_type === 'package' && resolvedClientId) {
@@ -1001,12 +1193,10 @@ router.put(
       const oldUsage = new Map();
       for (const oldIt of oldInv.items || []) {
         if (oldIt.catalog_id && oldIt.item_type !== 'package') {
-          const cat = await dbGet('SELECT inventory_item_id, consumable_qty FROM catalog WHERE id = ?', [oldIt.catalog_id]);
-          if (cat?.inventory_item_id && Number(cat.consumable_qty) > 0) {
-            oldUsage.set(
-              cat.inventory_item_id,
-              (oldUsage.get(cat.inventory_item_id) || 0) + Number(cat.consumable_qty) * Number(oldIt.qty)
-            );
+          const oldCat = await dbGet('SELECT * FROM catalog WHERE id = ?', [oldIt.catalog_id]);
+          const { deductions } = await getCatalogCostAndDeductions(oldCat);
+          for (const ded of deductions) {
+            oldUsage.set(ded.inventory_item_id, (oldUsage.get(ded.inventory_item_id) || 0) + ded.qty * Number(oldIt.qty));
           }
         }
       }
@@ -1033,11 +1223,13 @@ router.put(
           }
         }
 
-        if (cat?.inventory_item_id && Number(cat.consumable_qty) > 0 && (cat.type || it.item_type) !== 'package') {
-          newUsage.set(
-            cat.inventory_item_id,
-            (newUsage.get(cat.inventory_item_id) || 0) + Number(cat.consumable_qty) * qty
-          );
+        const costInfo = await getCatalogCostAndDeductions(cat);
+        const unitCost = it.unit_cost != null ? roundMoney(it.unit_cost) : costInfo.unitCost;
+        const costTotal = roundMoney(unitCost * qty);
+        if ((cat?.type || it.item_type) !== 'package') {
+          for (const ded of costInfo.deductions) {
+            newUsage.set(ded.inventory_item_id, (newUsage.get(ded.inventory_item_id) || 0) + ded.qty * qty);
+          }
         }
 
         preparedItems.push({
@@ -1049,6 +1241,8 @@ router.put(
           qty,
           unit_price: unitPrice,
           line_total: lineTotal,
+          unit_cost: unitCost,
+          cost_total: costTotal,
           commission_rate: commissionRate,
           commission_amount: commissionAmount,
         });
@@ -1066,8 +1260,8 @@ router.put(
       await dbRun('DELETE FROM invoice_items WHERE invoice_id = ?', [invoiceId]);
       for (const it of preparedItems) {
         await dbRun(
-          `INSERT INTO invoice_items (invoice_id, catalog_id, item_type, name_ar, name_en, staff_id, qty, unit_price, line_total, commission_rate, commission_amount)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO invoice_items (invoice_id, catalog_id, item_type, name_ar, name_en, staff_id, qty, unit_price, line_total, unit_cost, cost_total, commission_rate, commission_amount)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             invoiceId,
             it.catalog_id,
@@ -1078,6 +1272,8 @@ router.put(
             it.qty,
             it.unit_price,
             it.line_total,
+            it.unit_cost,
+            it.cost_total,
             it.commission_rate,
             it.commission_amount,
           ]
@@ -1234,9 +1430,10 @@ router.post(
     const items = await dbAll('SELECT * FROM invoice_items WHERE invoice_id = ?', [invoiceId]);
     for (const it of items) {
       if (it.catalog_id && it.item_type !== 'package') {
-        const cat = await dbGet('SELECT inventory_item_id, consumable_qty FROM catalog WHERE id = ?', [it.catalog_id]);
-        if (cat?.inventory_item_id && cat?.consumable_qty > 0) {
-          await adjustStockWithLog(cat.inventory_item_id, cat.consumable_qty * it.qty, `مرتجع فاتورة ${inv.invoice_no}`);
+        const cat = await dbGet('SELECT * FROM catalog WHERE id = ?', [it.catalog_id]);
+        const { deductions } = await getCatalogCostAndDeductions(cat);
+        for (const ded of deductions) {
+          await adjustStockWithLog(ded.inventory_item_id, ded.qty * it.qty, `مرتجع فاتورة ${inv.invoice_no}`);
         }
       }
     }
@@ -1298,12 +1495,10 @@ router.delete(
       const items = await dbAll('SELECT * FROM invoice_items WHERE invoice_id = ?', [id]);
       for (const it of items) {
         if (it.catalog_id && it.item_type !== 'package') {
-          const cat = await dbGet('SELECT inventory_item_id, consumable_qty FROM catalog WHERE id = ?', [it.catalog_id]);
-          if (cat?.inventory_item_id && cat?.consumable_qty > 0) {
-            await dbRun('UPDATE inventory_items SET stock_qty = stock_qty + ? WHERE id = ?', [
-              cat.consumable_qty * it.qty,
-              cat.inventory_item_id,
-            ]);
+          const cat = await dbGet('SELECT * FROM catalog WHERE id = ?', [it.catalog_id]);
+          const { deductions } = await getCatalogCostAndDeductions(cat);
+          for (const ded of deductions) {
+            await adjustStockWithLog(ded.inventory_item_id, ded.qty * it.qty, `حذف فاتورة ${inv.invoice_no}`);
           }
         }
       }
@@ -1359,9 +1554,18 @@ router.post(
     const nextSession = pkg.used_sessions + 1;
     const newStatus = nextSession >= pkg.total_sessions ? 'completed' : 'active';
 
+    let sessionCost = 0;
+    let pkgDeductions = [];
+    if (pkg.catalog_id) {
+      const cat = await dbGet('SELECT * FROM catalog WHERE id = ?', [pkg.catalog_id]);
+      const costInfo = await getCatalogCostAndDeductions(cat);
+      sessionCost = costInfo.perSessionCost;
+      pkgDeductions = costInfo.deductions;
+    }
+
     await dbRun(
-      'INSERT INTO session_redemptions (client_package_id, client_id, staff_id, session_number, notes) VALUES (?, ?, ?, ?, ?)',
-      [pkgId, pkg.client_id, staff_id ? Number(staff_id) : null, nextSession, notes]
+      'INSERT INTO session_redemptions (client_package_id, client_id, staff_id, session_number, notes, material_cost) VALUES (?, ?, ?, ?, ?, ?)',
+      [pkgId, pkg.client_id, staff_id ? Number(staff_id) : null, nextSession, notes, sessionCost]
     );
     await dbRun('UPDATE client_packages SET used_sessions = ?, status = ? WHERE id = ?', [
       nextSession,
@@ -1369,11 +1573,8 @@ router.post(
       pkgId,
     ]);
 
-    if (pkg.catalog_id) {
-      const cat = await dbGet('SELECT inventory_item_id, consumable_qty FROM catalog WHERE id = ?', [pkg.catalog_id]);
-      if (cat?.inventory_item_id && cat?.consumable_qty > 0) {
-        await adjustStockWithLog(cat.inventory_item_id, -cat.consumable_qty, `جلسة #${nextSession} — ${pkg.package_name_ar}`);
-      }
+    for (const ded of pkgDeductions) {
+      await adjustStockWithLog(ded.inventory_item_id, -ded.qty, `جلسة #${nextSession} — ${pkg.package_name_ar}`);
     }
 
     res.json({ ok: true, used_sessions: nextSession, status: newStatus });
@@ -1399,9 +1600,10 @@ router.post(
     await dbRun("UPDATE client_packages SET used_sessions = ?, status = 'active' WHERE id = ?", [nextUsed, pkgId]);
 
     if (pkg.catalog_id) {
-      const cat = await dbGet('SELECT inventory_item_id, consumable_qty FROM catalog WHERE id = ?', [pkg.catalog_id]);
-      if (cat?.inventory_item_id && cat?.consumable_qty > 0) {
-        await adjustStockWithLog(cat.inventory_item_id, cat.consumable_qty, `تراجع عن جلسة — ${pkg.package_name_ar}`);
+      const cat = await dbGet('SELECT * FROM catalog WHERE id = ?', [pkg.catalog_id]);
+      const { deductions } = await getCatalogCostAndDeductions(cat);
+      for (const ded of deductions) {
+        await adjustStockWithLog(ded.inventory_item_id, ded.qty, `تراجع عن جلسة — ${pkg.package_name_ar}`);
       }
     }
 
@@ -1742,21 +1944,36 @@ router.post(
 router.post(
   '/expenses',
   asyncHandler(async (req, res) => {
-    const { category_ar = 'مصروفات عامة', category_en = 'General Expense', description, amount, payment_method = 'cash' } = req.body;
+    const {
+      category_ar = 'مصروفات عامة',
+      category_en = 'General Expense',
+      description,
+      amount,
+      payment_method = 'cash',
+      is_inventory_purchase = undefined,
+    } = req.body;
     if (!description || !amount) return res.status(400).json({ error: 'Description and amount required' });
     const shift = await getActiveShift();
     const cleanM = cleanMethod(payment_method);
     const amt = roundMoney(Math.abs(Number(amount)));
+    const invFlag =
+      is_inventory_purchase !== undefined
+        ? Number(is_inventory_purchase)
+          ? 1
+          : 0
+        : String(category_ar).includes('مخزون') || String(category_ar).includes('خامات')
+          ? 1
+          : 0;
     const info = await dbRun(
-      'INSERT INTO expenses (shift_id, category_ar, category_en, description, amount, payment_method) VALUES (?, ?, ?, ?, ?, ?)',
-      [shift ? shift.id : null, category_ar, category_en, String(description).trim(), amt, cleanM]
+      'INSERT INTO expenses (shift_id, category_ar, category_en, description, amount, payment_method, is_inventory_purchase) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [shift ? shift.id : null, category_ar, category_en, String(description).trim(), amt, cleanM, invFlag]
     );
     await logAccountingAudit({
       entityType: 'expense',
       entityId: info.lastInsertRowid,
       action: 'create',
-      summaryAr: `مصروف: ${String(description).trim()} — ${amt} ج.م (${METHOD_AR[cleanM]})`,
-      summaryEn: `Expense: ${String(description).trim()} — ${amt} EGP (${METHOD_EN[cleanM]})`,
+      summaryAr: `${invFlag ? 'شراء مخزون' : 'مصروف'} (${category_ar}): ${String(description).trim()} — ${amt} ج.م (${METHOD_AR[cleanM]})`,
+      summaryEn: `${invFlag ? 'Inventory Purchase' : 'Expense'} (${category_en}): ${String(description).trim()} — ${amt} EGP (${METHOD_EN[cleanM]})`,
     });
     res.status(201).json(await dbGet('SELECT * FROM expenses WHERE id = ?', [info.lastInsertRowid]));
   })
@@ -2144,6 +2361,237 @@ router.delete(
   asyncHandler(async (req, res) => {
     await dbRun('DELETE FROM appointments WHERE id = ?', [Number(req.params.id)]);
     res.json({ ok: true });
+  })
+);
+
+// --- FULL CLINIC ACCOUNTING & P&L SUMMARY ---
+router.get(
+  '/accounting/summary',
+  asyncHandler(async (req, res) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const allTime = String(req.query.all || '') === '1';
+    const fromDate = String(req.query.from || today);
+    const toDate = String(req.query.to || fromDate);
+
+    const invWhere = allTime ? 'COALESCE(i.is_refunded, 0) = 0' : 'COALESCE(i.is_refunded, 0) = 0 AND date(i.created_at) BETWEEN ? AND ?';
+    const dateParams = allTime ? [] : [fromDate, toDate];
+
+    const [
+      catalogRows,
+      inventoryRows,
+      activeInvoices,
+      itemRows,
+      paymentRows,
+      expenseRows,
+      movementRows,
+      unpaidRows,
+      allReceivablesRow,
+    ] = await Promise.all([
+      dbAll('SELECT * FROM catalog WHERE active = 1 ORDER BY type, category_ar, name_ar'),
+      dbAll('SELECT * FROM inventory_items'),
+      dbAll(`SELECT * FROM invoices i WHERE ${invWhere}`, dateParams),
+      dbAll(
+        `SELECT ii.*, s.name_ar as staff_name_ar, s.name_en as staff_name_en, i.subtotal as inv_subtotal, i.discount as inv_discount
+         FROM invoice_items ii
+         JOIN invoices i ON i.id = ii.invoice_id
+         LEFT JOIN staff s ON s.id = ii.staff_id
+         WHERE ${invWhere}
+         ORDER BY ii.id DESC`,
+        dateParams
+      ),
+      dbAll(
+        allTime
+          ? 'SELECT method, COALESCE(SUM(amount), 0) as total FROM invoice_payments GROUP BY method'
+          : 'SELECT method, COALESCE(SUM(amount), 0) as total FROM invoice_payments WHERE date(created_at) BETWEEN ? AND ? GROUP BY method',
+        dateParams
+      ),
+      dbAll(
+        allTime
+          ? 'SELECT * FROM expenses ORDER BY id DESC'
+          : 'SELECT * FROM expenses WHERE date(created_at) BETWEEN ? AND ? ORDER BY id DESC',
+        dateParams
+      ),
+      dbAll(
+        allTime
+          ? 'SELECT * FROM treasury_movements ORDER BY id DESC'
+          : 'SELECT * FROM treasury_movements WHERE date(created_at) BETWEEN ? AND ? ORDER BY id DESC',
+        dateParams
+      ),
+      dbAll(
+        `SELECT i.id, i.invoice_no, i.total, i.paid_amount, i.remaining_amount, i.created_at,
+                c.name as client_name, c.phone as client_phone
+         FROM invoices i
+         LEFT JOIN clients c ON c.id = i.client_id
+         WHERE COALESCE(i.is_refunded, 0) = 0 AND i.remaining_amount > 0
+         ORDER BY i.remaining_amount DESC, i.id DESC
+         LIMIT 50`
+      ),
+      dbGet('SELECT COALESCE(SUM(remaining_amount), 0) as total FROM invoices WHERE COALESCE(is_refunded, 0) = 0 AND remaining_amount > 0'),
+    ]);
+
+    const enrichedCatalog = await enrichCatalogRows(catalogRows);
+    const catalogCostMap = new Map(enrichedCatalog.map((c) => [Number(c.id), Number(c.material_cost || 0)]));
+
+    const grossSales = roundMoney(activeInvoices.reduce((s, i) => s + Number(i.subtotal || 0), 0));
+    const totalDiscounts = roundMoney(activeInvoices.reduce((s, i) => s + Number(i.discount || 0), 0));
+    const netSales = roundMoney(activeInvoices.reduce((s, i) => s + Number(i.subtotal || 0) - Number(i.discount || 0), 0));
+    const totalTax = roundMoney(activeInvoices.reduce((s, i) => s + Number(i.tax_amount || 0), 0));
+    const periodReceivables = roundMoney(activeInvoices.reduce((s, i) => s + Number(i.remaining_amount || 0), 0));
+    const totalCollected = roundMoney(paymentRows.reduce((s, p) => s + Number(p.total || 0), 0));
+
+    let materialCostCogs = 0;
+    let totalCommissions = 0;
+    const svcMap = new Map();
+    const staffMap = new Map();
+
+    for (const it of itemRows) {
+      const qty = Math.max(1, Number(it.qty || 1));
+      const snapCost = Number(it.cost_total || 0);
+      const fallbackUnitCost = it.catalog_id ? catalogCostMap.get(Number(it.catalog_id)) || 0 : 0;
+      const lineCost = snapCost > 0 ? roundMoney(snapCost) : roundMoney(fallbackUnitCost * qty);
+      const comm = roundMoney(it.commission_amount || 0);
+      // Allocate proportional invoice discount onto item net sales
+      const invSub = Number(it.inv_subtotal || 0);
+      const invDisc = Number(it.inv_discount || 0);
+      const lineGross = roundMoney(it.line_total || 0);
+      const lineNet = invSub > 0 && invDisc > 0 ? roundMoney(lineGross * (1 - invDisc / invSub)) : lineGross;
+
+      materialCostCogs = roundMoney(materialCostCogs + lineCost);
+      totalCommissions = roundMoney(totalCommissions + comm);
+
+      const svcKey = `${it.catalog_id || 0}::${it.name_ar}`;
+      if (!svcMap.has(svcKey)) {
+        svcMap.set(svcKey, {
+          catalog_id: it.catalog_id,
+          name_ar: it.name_ar,
+          name_en: it.name_en,
+          item_type: it.item_type,
+          qty: 0,
+          sales_total: 0,
+          cost_total: 0,
+          commission_total: 0,
+          net_profit: 0,
+          margin_pct: 0,
+        });
+      }
+      const sv = svcMap.get(svcKey);
+      sv.qty += qty;
+      sv.sales_total = roundMoney(sv.sales_total + lineNet);
+      sv.cost_total = roundMoney(sv.cost_total + lineCost);
+      sv.commission_total = roundMoney(sv.commission_total + comm);
+
+      if (it.staff_id) {
+        const sid = Number(it.staff_id);
+        if (!staffMap.has(sid)) {
+          staffMap.set(sid, {
+            staff_id: sid,
+            name_ar: it.staff_name_ar || '-',
+            name_en: it.staff_name_en || '-',
+            sessions_count: 0,
+            sales_total: 0,
+            commission_total: 0,
+          });
+        }
+        const st = staffMap.get(sid);
+        st.sessions_count += qty;
+        st.sales_total = roundMoney(st.sales_total + lineNet);
+        st.commission_total = roundMoney(st.commission_total + comm);
+      }
+    }
+
+    const serviceBreakdown = Array.from(svcMap.values())
+      .map((s) => {
+        const netProfit = roundMoney(s.sales_total - s.cost_total - s.commission_total);
+        const marginPct = s.sales_total > 0 ? Math.round((netProfit / s.sales_total) * 1000) / 10 : 0;
+        return { ...s, net_profit: netProfit, margin_pct: marginPct };
+      })
+      .sort((a, b) => b.net_profit - a.net_profit);
+
+    const expCatMap = new Map();
+    let operatingExpenses = 0;
+    let inventoryPurchases = 0;
+    for (const e of expenseRows) {
+      const amt = roundMoney(e.amount || 0);
+      const isInv = Number(e.is_inventory_purchase || 0) === 1;
+      if (isInv) inventoryPurchases = roundMoney(inventoryPurchases + amt);
+      else operatingExpenses = roundMoney(operatingExpenses + amt);
+
+      const catKey = `${e.category_ar}::${isInv ? 1 : 0}`;
+      if (!expCatMap.has(catKey)) {
+        expCatMap.set(catKey, {
+          category_ar: e.category_ar,
+          category_en: e.category_en,
+          is_inventory_purchase: isInv,
+          total: 0,
+          count: 0,
+        });
+      }
+      const ec = expCatMap.get(catKey);
+      ec.total = roundMoney(ec.total + amt);
+      ec.count += 1;
+    }
+
+    const totalExpenses = roundMoney(operatingExpenses + inventoryPurchases);
+    const totalDeposits = roundMoney(movementRows.filter((m) => m.type === 'in').reduce((s, m) => s + Number(m.amount || 0), 0));
+    const totalWithdrawals = roundMoney(movementRows.filter((m) => m.type === 'out').reduce((s, m) => s + Number(m.amount || 0), 0));
+
+    const grossProfit = roundMoney(netSales - materialCostCogs);
+    const grossMarginPct = netSales > 0 ? Math.round((grossProfit / netSales) * 1000) / 10 : 0;
+    const netProfit = roundMoney(grossProfit - totalCommissions - operatingExpenses);
+    const netMarginPct = netSales > 0 ? Math.round((netProfit / netSales) * 1000) / 10 : 0;
+
+    const cashFlowIn = roundMoney(totalCollected + totalDeposits);
+    const cashFlowOut = roundMoney(totalExpenses + totalWithdrawals);
+    const netCashFlow = roundMoney(cashFlowIn - cashFlowOut);
+
+    const inventoryValuation = roundMoney(
+      inventoryRows.reduce((s, i) => s + Number(i.stock_qty || 0) * Number(i.cost_price || 0), 0)
+    );
+
+    res.json({
+      from: allTime ? 'all' : fromDate,
+      to: allTime ? 'all' : toDate,
+      overview: {
+        invoicesCount: activeInvoices.length,
+        grossSales,
+        totalDiscounts,
+        netSales,
+        totalTax,
+        totalCollected,
+        periodReceivables,
+        allTimeReceivables: roundMoney(allReceivablesRow?.total || 0),
+        materialCostCogs,
+        grossProfit,
+        grossMarginPct,
+        totalCommissions,
+        operatingExpenses,
+        inventoryPurchases,
+        totalExpenses,
+        netProfit,
+        netMarginPct,
+        cashFlowIn,
+        cashFlowOut,
+        netCashFlow,
+        inventoryValuation,
+      },
+      serviceBreakdown,
+      staffCommissions: Array.from(staffMap.values()).sort((a, b) => b.commission_total - a.commission_total),
+      expensesByCategory: Array.from(expCatMap.values()).sort((a, b) => b.total - a.total),
+      paymentBreakdown: paymentRows,
+      unpaidInvoices: unpaidRows,
+      catalogMargins: enrichedCatalog.map((c) => ({
+        id: c.id,
+        type: c.type,
+        name_ar: c.name_ar,
+        name_en: c.name_en,
+        price: c.price,
+        material_cost: c.material_cost,
+        estimated_profit: c.estimated_profit,
+        margin_pct: c.margin_pct,
+        materials_count: (c.materials || []).length,
+        fixed_material_cost: c.fixed_material_cost || 0,
+      })),
+    });
   })
 );
 

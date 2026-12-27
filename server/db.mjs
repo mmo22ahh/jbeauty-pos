@@ -326,6 +326,13 @@ const SCHEMA_SQL = `
     new_snapshot TEXT DEFAULT '',
     created_at TEXT DEFAULT (datetime('now', 'localtime'))
   );
+
+  CREATE TABLE IF NOT EXISTS service_materials (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    catalog_id INTEGER NOT NULL REFERENCES catalog(id) ON DELETE CASCADE,
+    inventory_item_id INTEGER NOT NULL REFERENCES inventory_items(id) ON DELETE CASCADE,
+    qty REAL NOT NULL DEFAULT 1
+  );
 `;
 
 async function safeAlter(sql) {
@@ -384,6 +391,19 @@ export function ensureReady() {
       await safeAlter('ALTER TABLE clinic_settings ADD COLUMN promo_show_in_booking INTEGER NOT NULL DEFAULT 0');
       await safeAlter("ALTER TABLE invoices ADD COLUMN promo_name TEXT NOT NULL DEFAULT ''");
       await safeAlter('ALTER TABLE invoices ADD COLUMN promo_percent REAL NOT NULL DEFAULT 0');
+      await safeAlter('ALTER TABLE catalog ADD COLUMN fixed_material_cost REAL NOT NULL DEFAULT 0');
+      await safeAlter('ALTER TABLE invoice_items ADD COLUMN unit_cost REAL NOT NULL DEFAULT 0');
+      await safeAlter('ALTER TABLE invoice_items ADD COLUMN cost_total REAL NOT NULL DEFAULT 0');
+      await safeAlter('ALTER TABLE session_redemptions ADD COLUMN material_cost REAL NOT NULL DEFAULT 0');
+      await safeAlter('ALTER TABLE expenses ADD COLUMN is_inventory_purchase INTEGER NOT NULL DEFAULT 0');
+      await dbRun(
+        `INSERT INTO service_materials (catalog_id, inventory_item_id, qty)
+         SELECT c.id, c.inventory_item_id, c.consumable_qty
+         FROM catalog c
+         WHERE c.inventory_item_id IS NOT NULL
+           AND c.consumable_qty > 0
+           AND NOT EXISTS (SELECT 1 FROM service_materials sm WHERE sm.catalog_id = c.id)`
+      );
       await seedIfEmpty();
     })();
   }

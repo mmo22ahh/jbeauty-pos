@@ -197,7 +197,11 @@ export const api = {
     request<any>(`/appointments/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
   deleteAppointment: (id: number) => request<any>(`/appointments/${id}`, { method: 'DELETE' }),
 
-  // Daily / Date-Range Audit Report & Admin Backup/Reset
+  // Daily / Date-Range Audit Report & Accounting P&L Summary & Admin Backup/Reset
+  getAccountingSummary: (from: string, to?: string, all = false) =>
+    request<any>(
+      `/accounting/summary?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to || from)}${all ? '&all=1' : ''}`
+    ),
   getDailyReport: (from: string, to?: string) =>
     request<any>(`/reports/daily?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to || from)}`),
   getLedger: (from: string, to?: string) =>
