@@ -47,10 +47,10 @@ router.get('/android-update', (_req, res) => {
     // fallback below
   }
   res.json({
-    versionCode: 204,
-    versionName: '2.0.4',
+    versionCode: 205,
+    versionName: '2.0.5',
     apkUrl: 'https://jbeauty-pos.vercel.app/downloads/jBeauty.apk',
-    notesAr: 'تحديث شامل للكاشير على التابلت والويب',
+    notesAr: 'إشعارات أندرويد أصلية وفورية فور وصول أي حجز أونلاين جديد حتى عند إغلاق التطبيق.',
   });
 });
 
@@ -1876,6 +1876,48 @@ router.get(
   })
 );
 
+const BOOKING_PUSH_TOPIC = process.env.BOOKING_PUSH_TOPIC || 'jb-pos-9f4e2a7c1d8b-alerts';
+
+async function notifyBookingWake(created) {
+  if (!BOOKING_PUSH_TOPIC) return;
+  try {
+    await fetch(`https://ntfy.sh/${BOOKING_PUSH_TOPIC}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        event: 'new_booking',
+        id: Number(created?.id || 0),
+        code: String(created?.booking_code || ''),
+      }),
+      signal: AbortSignal.timeout(2500),
+    });
+  } catch (err) {
+    console.warn('Booking wake push failed:', err?.message || err);
+  }
+}
+
+router.get(
+  '/booking-alert-latest',
+  asyncHandler(async (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    const pendingRow = await dbGet("SELECT COUNT(*) as c FROM appointments WHERE status = 'pending'");
+    const latest = await dbAll(
+      `SELECT id, booking_code, client_name, service_name_ar, service_name_en, appointment_date, appointment_time, created_at
+       FROM appointments
+       WHERE status = 'pending' AND source = 'online'
+       ORDER BY id DESC
+       LIMIT 5`
+    );
+    res.json({
+      pendingCount: Number(pendingRow?.c || 0),
+      topic: BOOKING_PUSH_TOPIC,
+      latest,
+    });
+  })
+);
+
 router.post(
   '/public/bookings',
   asyncHandler(async (req, res) => {
@@ -1937,6 +1979,7 @@ router.post(
        WHERE a.id = ?`,
       [info.lastInsertRowid]
     );
+    await notifyBookingWake(created);
     res.status(201).json(created);
   })
 );

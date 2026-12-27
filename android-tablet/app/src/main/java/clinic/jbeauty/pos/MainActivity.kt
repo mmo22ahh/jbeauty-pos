@@ -1,9 +1,14 @@
 package clinic.jbeauty.pos
 
+import android.Manifest
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -32,12 +37,17 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import clinic.jbeauty.pos.data.*
+import clinic.jbeauty.pos.notifications.BookingAlarmReceiver
+import clinic.jbeauty.pos.notifications.BookingMonitorService
+import clinic.jbeauty.pos.notifications.BookingNotifier
 import clinic.jbeauty.pos.ui.components.ReceiptDialog
 import clinic.jbeauty.pos.ui.screens.*
 import clinic.jbeauty.pos.ui.theme.JBeautyColors
 import clinic.jbeauty.pos.ui.theme.JBeautyTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class AppTab(val label: String, val icon: ImageVector) {
     POS("الكاشير", Icons.Default.PointOfSale),
@@ -49,21 +59,43 @@ enum class AppTab(val label: String, val icon: ImageVector) {
 }
 
 class MainActivity : ComponentActivity() {
+    private val openBookingsCounter = mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleIncomingIntent(intent)
+        BookingNotifier.ensureChannels(this)
+        if (BookingNotifier.isAlertsEnabled(this)) {
+            BookingAlarmReceiver.schedule(this)
+            BookingMonitorService.start(this)
+        }
+
         val api = ApiClient(applicationContext)
         setContent {
             JBeautyTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    JBeautyTabletApp(api)
+                    JBeautyTabletApp(api, openBookingsSignal = openBookingsCounter.intValue)
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent?.getStringExtra(BookingNotifier.EXTRA_OPEN_TAB) == BookingNotifier.TAB_BOOKINGS) {
+            openBookingsCounter.intValue = openBookingsCounter.intValue + 1
+            intent.removeExtra(BookingNotifier.EXTRA_OPEN_TAB)
         }
     }
 }
 
 @Composable
-private fun JBeautyTabletApp(api: ApiClient) {
+private fun JBeautyTabletApp(api: ApiClient, openBookingsSignal: Int = 0) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val config = LocalConfiguration.current
@@ -131,6 +163,30 @@ private fun JBeautyTabletApp(api: ApiClient) {
         }
     }
 
+    // Runtime notification permission request (Android 13+)
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted && BookingNotifier.isAlertsEnabled(context)) {
+            BookingMonitorService.start(context)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !BookingNotifier.hasNotificationPermission(context)
+        ) {
+            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    LaunchedEffect(openBookingsSignal) {
+        if (openBookingsSignal > 0) {
+            activeTab = AppTab.BOOKINGS
+            refreshAll()
+        }
+    }
+
     LaunchedEffect(Unit) {
         refreshAll()
         checkForAppUpdate(notifyIfLatest = false)
@@ -139,6 +195,12 @@ private fun JBeautyTabletApp(api: ApiClient) {
             try {
                 val flushed = api.flushOfflineQueue()
                 val latest = api.getBootstrap()
+                if (latest.pendingBookings > bootstrap.pendingBookings) {
+                    withContext(Dispatchers.IO) {
+                        BookingNotifier.checkAndNotifyNewBookings(context)
+                    }
+                    refreshKey++
+                }
                 bootstrap = latest
                 isOnline = api.isOnline
                 pendingSyncCount = api.getPendingQueueCount()

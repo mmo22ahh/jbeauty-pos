@@ -5,15 +5,15 @@ plugins {
 
 android {
     namespace = "clinic.jbeauty.pos"
-    compileSdk = 37
+    compileSdk = 36
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
         applicationId = "clinic.jbeauty.pos"
         minSdk = 24
         targetSdk = 36
-        versionCode = 204
-        versionName = "2.0.4"
+        versionCode = 205
+        versionName = "2.0.5"
     }
 
     signingConfigs {

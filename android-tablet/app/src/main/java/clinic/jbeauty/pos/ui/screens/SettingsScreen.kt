@@ -26,6 +26,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import clinic.jbeauty.pos.data.*
+import clinic.jbeauty.pos.notifications.BookingAlarmReceiver
+import clinic.jbeauty.pos.notifications.BookingMonitorService
+import clinic.jbeauty.pos.notifications.BookingNotifier
 import clinic.jbeauty.pos.ui.components.CompactActionButton
 import clinic.jbeauty.pos.ui.components.CompactPill
 import clinic.jbeauty.pos.ui.components.CompactTextField
@@ -412,6 +415,53 @@ fun SettingsScreen(
         }
 
         if (subTab == "clinic") {
+            var alertsEnabled by remember { mutableStateOf(BookingNotifier.isAlertsEnabled(context)) }
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color.White,
+                border = BorderStroke(1.dp, JBeautyColors.Border),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("إشعارات الحجوزات الفورية (مثل تطبيقات المتاجر)", fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp, color = JBeautyColors.Plum)
+                    Text(
+                        "استقبال إشعار بصوت فور أي حجز أونلاين جديد حتى عند إغلاق التطبيق أو قفل الشاشة.",
+                        fontSize = 11.5.sp,
+                        color = JBeautyColors.TextSecondary,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CompactActionButton(
+                            label = if (alertsEnabled) "الإشعارات الفورية: مفعلة" else "تفعيل الإشعارات الفورية",
+                            icon = if (alertsEnabled) Icons.Default.NotificationsActive else Icons.Default.NotificationsOff,
+                            outlined = !alertsEnabled,
+                            onClick = {
+                                val next = !alertsEnabled
+                                alertsEnabled = next
+                                BookingNotifier.setAlertsEnabled(context, next)
+                                if (next) {
+                                    BookingAlarmReceiver.schedule(context)
+                                    BookingMonitorService.start(context)
+                                    Toast.makeText(context, "تم تفعيل إشعارات الحجوزات الفورية", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    BookingAlarmReceiver.cancel(context)
+                                    BookingMonitorService.stop(context)
+                                    Toast.makeText(context, "تم إيقاف الإشعارات الفورية", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                        )
+                        CompactActionButton(
+                            label = "تجربة الإشعار الآن",
+                            icon = Icons.Default.NotificationAdd,
+                            outlined = true,
+                            onClick = {
+                                BookingNotifier.sendLocalTestNotification(context)
+                                Toast.makeText(context, "تم إرسال إشعار تجريبي", Toast.LENGTH_SHORT).show()
+                            },
+                        )
+                    }
+                }
+            }
+
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = Color.White,
