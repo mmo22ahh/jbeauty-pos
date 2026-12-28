@@ -51,6 +51,7 @@ import clinic.jbeauty.pos.notifications.BookingAlarmReceiver
 import clinic.jbeauty.pos.notifications.BookingMonitorService
 import clinic.jbeauty.pos.notifications.BookingNotifier
 import clinic.jbeauty.pos.ui.components.ReceiptDialog
+import clinic.jbeauty.pos.ui.components.SnakeGameDialog
 import clinic.jbeauty.pos.ui.screens.*
 import clinic.jbeauty.pos.ui.theme.JBeautyColors
 import clinic.jbeauty.pos.ui.theme.JBeautyTheme
@@ -126,6 +127,7 @@ private fun JBeautyTabletApp(api: ApiClient, openBookingsSignal: Int = 0) {
     // Role & PIN Protection state (Cashier mode hides Treasury & Admin Settings)
     var userRole by remember { mutableStateOf("admin") } // admin | cashier
     var screenLocked by remember { mutableStateOf(false) }
+    var showSnakeGame by remember { mutableStateOf(false) }
     var showPinModal by remember { mutableStateOf(false) }
     var pinInput by remember { mutableStateOf("") }
     var pinError by remember { mutableStateOf("") }
@@ -429,18 +431,28 @@ private fun JBeautyTabletApp(api: ApiClient, openBookingsSignal: Int = 0) {
                                         color = if (isOnline) JBeautyColors.Emerald else JBeautyColors.Amber,
                                     )
                                 }
-                                Icon(
-                                    imageVector = Icons.Default.Lock,
-                                    contentDescription = "قفل الشاشة",
-                                    tint = JBeautyColors.TextSecondary,
-                                    modifier = Modifier
-                                        .size(16.dp)
-                                        .clickable {
-                                            pinInput = ""
-                                            pinError = ""
-                                            screenLocked = true
-                                        },
-                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.SportsEsports,
+                                        contentDescription = "لعبة الثعبان",
+                                        tint = JBeautyColors.BurgundyStart,
+                                        modifier = Modifier
+                                            .size(17.dp)
+                                            .clickable { showSnakeGame = true },
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Default.Lock,
+                                        contentDescription = "قفل الشاشة",
+                                        tint = JBeautyColors.TextSecondary,
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .clickable {
+                                                pinInput = ""
+                                                pinError = ""
+                                                screenLocked = true
+                                            },
+                                    )
+                                }
                             }
                             if (pendingSyncCount > 0) {
                                 Text("مزامنة: $pendingSyncCount", fontSize = 10.5.sp, color = JBeautyColors.Amber, fontWeight = FontWeight.Bold)
@@ -514,15 +526,23 @@ private fun JBeautyTabletApp(api: ApiClient, openBookingsSignal: Int = 0) {
                                     .background(if (isOnline) JBeautyColors.Emerald else JBeautyColors.Amber),
                             )
                         }
-                        IconButton(
-                            onClick = {
-                                pinInput = ""
-                                pinError = ""
-                                screenLocked = true
-                            },
-                            modifier = Modifier.size(32.dp),
-                        ) {
-                            Icon(Icons.Default.Lock, contentDescription = "قفل", tint = JBeautyColors.Plum, modifier = Modifier.size(17.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { showSnakeGame = true },
+                                modifier = Modifier.size(32.dp),
+                            ) {
+                                Icon(Icons.Default.SportsEsports, contentDescription = "لعبة الثعبان", tint = JBeautyColors.BurgundyStart, modifier = Modifier.size(18.dp))
+                            }
+                            IconButton(
+                                onClick = {
+                                    pinInput = ""
+                                    pinError = ""
+                                    screenLocked = true
+                                },
+                                modifier = Modifier.size(32.dp),
+                            ) {
+                                Icon(Icons.Default.Lock, contentDescription = "قفل", tint = JBeautyColors.Plum, modifier = Modifier.size(17.dp))
+                            }
                         }
                     }
                 }
@@ -564,6 +584,10 @@ private fun JBeautyTabletApp(api: ApiClient, openBookingsSignal: Int = 0) {
                 refreshAll()
             },
         )
+    }
+
+    if (showSnakeGame) {
+        SnakeGameDialog(onDismiss = { showSnakeGame = false })
     }
 
     // Unlock Screen Overlay

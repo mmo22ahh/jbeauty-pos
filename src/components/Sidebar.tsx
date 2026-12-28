@@ -7,6 +7,7 @@ import {
   Settings,
   Lock,
   Download,
+  Gamepad2,
 } from 'lucide-react';
 import { ClinicSettings, Lang, Shift, UserRole } from '../types';
 import { translations } from '../i18n';
@@ -24,6 +25,7 @@ interface SidebarProps {
   role: UserRole;
   onOpenPinModal: () => void;
   onLockScreen: () => void;
+  onOpenGame: () => void;
   onOpenSync: () => void;
   canInstallPwa: boolean;
   onInstallPwa: () => void;
@@ -42,6 +44,7 @@ export function Sidebar({
   role,
   onOpenPinModal,
   onLockScreen,
+  onOpenGame,
   canInstallPwa,
   onInstallPwa,
   lowStockCount,
@@ -126,14 +129,24 @@ export function Sidebar({
               <span className="shift-dot" />
               {shift ? t.shiftOpen : t.shiftClosed}
             </span>
-            <button
-              type="button"
-              onClick={onLockScreen}
-              title={lang === 'ar' ? 'قفل الشاشة' : 'Lock'}
-              style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 4 }}
-            >
-              <Lock size={15} />
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <button
+                type="button"
+                onClick={onOpenGame}
+                title={lang === 'ar' ? 'استراحة — لعبة الثعبان' : 'Break Game (Snake)'}
+                style={{ background: 'none', border: 'none', color: 'var(--burgundy)', cursor: 'pointer', padding: 4 }}
+              >
+                <Gamepad2 size={15} />
+              </button>
+              <button
+                type="button"
+                onClick={onLockScreen}
+                title={lang === 'ar' ? 'قفل الشاشة' : 'Lock'}
+                style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 4 }}
+              >
+                <Lock size={15} />
+              </button>
+            </div>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '2px 6px', fontSize: '0.78rem' }}>
@@ -179,6 +192,15 @@ export function Sidebar({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            style={{ minHeight: 34, padding: '4px 8px', color: 'var(--burgundy)' }}
+            title={lang === 'ar' ? 'لعبة الثعبان' : 'Snake Game'}
+            onClick={onOpenGame}
+          >
+            <Gamepad2 size={15} />
+          </button>
           {role === 'admin' && (
             <button
               type="button"

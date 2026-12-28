@@ -20,6 +20,7 @@ import {
 import { translations } from './i18n';
 import { PageKey, Sidebar } from './components/Sidebar';
 import { ReceiptModal } from './components/ReceiptModal';
+import { SnakeGameModal } from './components/SnakeGameModal';
 import { PosPage } from './pages/PosPage';
 import { AppointmentsPage } from './pages/AppointmentsPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -46,6 +47,7 @@ export function App() {
   const updatingRef = useRef(false);
   const [role, setRole] = useState<UserRole>('admin');
   const [locked, setLocked] = useState(false);
+  const [showSnakeGame, setShowSnakeGame] = useState(false);
   const [toast, setToast] = useState('');
 
   const notify = (msg: string) => {
@@ -240,6 +242,7 @@ export function App() {
           setPinError('');
           setLocked(true);
         }}
+        onOpenGame={() => setShowSnakeGame(true)}
         onOpenSync={() => {
           setAdminTab('catalog');
           setPage('settings');
@@ -480,6 +483,10 @@ export function App() {
       />
 
       {toast && <div className="toast">{toast}</div>}
+
+      {showSnakeGame && (
+        <SnakeGameModal lang={lang} onClose={() => setShowSnakeGame(false)} />
+      )}
 
       {locked && (
         <div
