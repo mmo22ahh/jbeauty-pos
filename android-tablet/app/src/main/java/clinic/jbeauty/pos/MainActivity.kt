@@ -9,7 +9,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -24,11 +31,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -212,68 +222,84 @@ private fun JBeautyTabletApp(api: ApiClient, openBookingsSignal: Int = 0) {
         }
     }
 
+    val bgBrush = Brush.verticalGradient(listOf(JBeautyColors.BackgroundTop, JBeautyColors.BackgroundBottom))
+
     val contentBody: @Composable () -> Unit = {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(JBeautyColors.Background),
+                .background(bgBrush),
         ) {
             if (loadingInitial && bootstrap.catalog.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("jBeauty", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic, color = JBeautyColors.Plum)
-                        CircularProgressIndicator(color = JBeautyColors.Plum, modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Image(
+                            painter = painterResource(id = R.drawable.jbeauty_logo),
+                            contentDescription = "Jbeauty BY.JUMANA",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.height(52.dp),
+                        )
+                        CircularProgressIndicator(color = JBeautyColors.BurgundyStart, modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
                     }
                 }
             } else {
-                when (activeTab) {
-                    AppTab.POS -> PosScreen(
-                        isTablet = isTablet,
-                        isCompactTablet = isCompactTablet,
-                        bootstrap = bootstrap,
-                        api = api,
-                        linkedAppointment = linkedAppointment,
-                        onClearLinkedAppointment = { linkedAppointment = null },
-                        onInvoiceCreated = { inv -> activeReceipt = inv },
-                        onRefreshData = { refreshAll() },
-                    )
-                    AppTab.INVOICES -> InvoicesScreen(
-                        api = api,
-                        refreshKey = refreshKey,
-                        onOpenInvoice = { inv -> activeReceipt = inv },
-                    )
-                    AppTab.BOOKINGS -> BookingsScreen(
-                        api = api,
-                        bootstrap = bootstrap,
-                        refreshKey = refreshKey,
-                        onCheckoutAppointment = { appt ->
-                            linkedAppointment = appt
-                            activeTab = AppTab.POS
-                        },
-                        onRefreshBootstrap = { refreshAll() },
-                    )
-                    AppTab.CLIENTS -> ClientsScreen(
-                        isTablet = isTablet,
-                        isAdmin = isAdmin,
-                        api = api,
-                        bootstrap = bootstrap,
-                        refreshKey = refreshKey,
-                        onOpenInvoice = { inv -> activeReceipt = inv },
-                        onRefreshBootstrap = { refreshAll() },
-                    )
-                    AppTab.TREASURY -> TreasuryAndReportsScreen(
-                        api = api,
-                        settings = bootstrap.settings,
-                        refreshKey = refreshKey,
-                        onOpenInvoice = { inv -> activeReceipt = inv },
-                        onRefreshBootstrap = { refreshAll() },
-                    )
-                    AppTab.SETTINGS -> SettingsScreen(
-                        api = api,
-                        bootstrap = bootstrap,
-                        onCheckAppUpdate = { checkForAppUpdate(notifyIfLatest = true) },
-                        onRefreshBootstrap = { refreshAll() },
-                    )
+                AnimatedContent(
+                    targetState = activeTab,
+                    transitionSpec = {
+                        (fadeIn(tween(180)) + slideInVertically(tween(180)) { it / 48 })
+                            .togetherWith(fadeOut(tween(120)))
+                    },
+                    label = "tabTransition",
+                ) { tab ->
+                    when (tab) {
+                        AppTab.POS -> PosScreen(
+                            isTablet = isTablet,
+                            isCompactTablet = isCompactTablet,
+                            bootstrap = bootstrap,
+                            api = api,
+                            linkedAppointment = linkedAppointment,
+                            onClearLinkedAppointment = { linkedAppointment = null },
+                            onInvoiceCreated = { inv -> activeReceipt = inv },
+                            onRefreshData = { refreshAll() },
+                        )
+                        AppTab.INVOICES -> InvoicesScreen(
+                            api = api,
+                            refreshKey = refreshKey,
+                            onOpenInvoice = { inv -> activeReceipt = inv },
+                        )
+                        AppTab.BOOKINGS -> BookingsScreen(
+                            api = api,
+                            bootstrap = bootstrap,
+                            refreshKey = refreshKey,
+                            onCheckoutAppointment = { appt ->
+                                linkedAppointment = appt
+                                activeTab = AppTab.POS
+                            },
+                            onRefreshBootstrap = { refreshAll() },
+                        )
+                        AppTab.CLIENTS -> ClientsScreen(
+                            isTablet = isTablet,
+                            isAdmin = isAdmin,
+                            api = api,
+                            bootstrap = bootstrap,
+                            refreshKey = refreshKey,
+                            onOpenInvoice = { inv -> activeReceipt = inv },
+                            onRefreshBootstrap = { refreshAll() },
+                        )
+                        AppTab.TREASURY -> TreasuryAndReportsScreen(
+                            api = api,
+                            settings = bootstrap.settings,
+                            refreshKey = refreshKey,
+                            onOpenInvoice = { inv -> activeReceipt = inv },
+                            onRefreshBootstrap = { refreshAll() },
+                        )
+                        AppTab.SETTINGS -> SettingsScreen(
+                            api = api,
+                            bootstrap = bootstrap,
+                            onCheckAppUpdate = { checkForAppUpdate(notifyIfLatest = true) },
+                            onRefreshBootstrap = { refreshAll() },
+                        )
+                    }
                 }
             }
         }
@@ -283,7 +309,7 @@ private fun JBeautyTabletApp(api: ApiClient, openBookingsSignal: Int = 0) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .background(JBeautyColors.Background)
+                .background(bgBrush)
                 .windowInsetsPadding(WindowInsets.systemBars),
         ) {
             // Sleek, space-efficient Tablet Sidebar tailored for Samsung Tab A (2016)
@@ -291,7 +317,7 @@ private fun JBeautyTabletApp(api: ApiClient, openBookingsSignal: Int = 0) {
                 modifier = Modifier
                     .width(sidebarWidth)
                     .fillMaxHeight(),
-                color = Color.White,
+                color = Color(0xFFFFFDFE),
                 border = BorderStroke(1.dp, JBeautyColors.Border),
             ) {
                 Column(
@@ -300,21 +326,39 @@ private fun JBeautyTabletApp(api: ApiClient, openBookingsSignal: Int = 0) {
                         .padding(horizontal = 9.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Column(modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)) {
-                            Text(
-                                text = bootstrap.settings.clinicName.ifBlank { "jBeauty" },
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontStyle = FontStyle.Italic,
-                                color = JBeautyColors.Plum,
-                            )
-                            Text(
-                                text = bootstrap.staff.firstOrNull()?.nameAr ?: "د. جومانه",
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = JBeautyColors.TextSecondary,
-                            )
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        // Top Burgundy accent bar
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(Brush.horizontalGradient(listOf(JBeautyColors.BurgundyStart, JBeautyColors.BurgundyEnd))),
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = JBeautyColors.PeonySoft,
+                            border = BorderStroke(1.dp, JBeautyColors.Border),
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.jbeauty_logo),
+                                    contentDescription = "Jbeauty BY.JUMANA",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.height(34.dp).fillMaxWidth(),
+                                )
+                                Text(
+                                    text = bootstrap.staff.firstOrNull()?.nameAr ?: "د. جومانه",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = JBeautyColors.TextSecondary,
+                                )
+                            }
                         }
 
                         HorizontalDivider(color = JBeautyColors.Border, modifier = Modifier.padding(vertical = 4.dp))
@@ -323,8 +367,9 @@ private fun JBeautyTabletApp(api: ApiClient, openBookingsSignal: Int = 0) {
                             val selected = activeTab == tab
                             Surface(
                                 onClick = { activeTab = tab },
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (selected) JBeautyColors.PeonySoft else Color.Transparent,
+                                shape = RoundedCornerShape(11.dp),
+                                color = if (selected) JBeautyColors.PeonyMuted else Color.Transparent,
+                                border = if (selected) BorderStroke(1.dp, JBeautyColors.BorderStrong) else null,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Row(
@@ -335,14 +380,14 @@ private fun JBeautyTabletApp(api: ApiClient, openBookingsSignal: Int = 0) {
                                     Icon(
                                         imageVector = tab.icon,
                                         contentDescription = null,
-                                        tint = if (selected) JBeautyColors.Plum else JBeautyColors.TextSecondary,
+                                        tint = if (selected) JBeautyColors.BurgundyStart else JBeautyColors.TextSecondary,
                                         modifier = Modifier.size(18.dp),
                                     )
                                     Text(
                                         text = tab.label,
                                         fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
                                         fontSize = 13.sp,
-                                        color = if (selected) JBeautyColors.Plum else JBeautyColors.TextPrimary,
+                                        color = if (selected) JBeautyColors.BurgundyStart else JBeautyColors.TextPrimary,
                                         modifier = Modifier.weight(1f),
                                         maxLines = 1,
                                     )
@@ -351,7 +396,7 @@ private fun JBeautyTabletApp(api: ApiClient, openBookingsSignal: Int = 0) {
                                             modifier = Modifier
                                                 .size(18.dp)
                                                 .clip(CircleShape)
-                                                .background(JBeautyColors.Plum),
+                                                .background(JBeautyColors.BurgundyStart),
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             Text("${bootstrap.pendingBookings}", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -442,6 +487,46 @@ private fun JBeautyTabletApp(api: ApiClient, openBookingsSignal: Int = 0) {
     } else {
         Scaffold(
             containerColor = JBeautyColors.Background,
+            topBar = {
+                Surface(
+                    color = Color(0xFFFFFBFC),
+                    border = BorderStroke(1.dp, JBeautyColors.Border),
+                    modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Image(
+                                painter = painterResource(id = R.drawable.jbeauty_logo),
+                                contentDescription = "Jbeauty BY.JUMANA",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.height(28.dp),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isOnline) JBeautyColors.Emerald else JBeautyColors.Amber),
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                pinInput = ""
+                                pinError = ""
+                                screenLocked = true
+                            },
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(Icons.Default.Lock, contentDescription = "قفل", tint = JBeautyColors.Plum, modifier = Modifier.size(17.dp))
+                        }
+                    }
+                }
+            },
             bottomBar = {
                 NavigationBar(containerColor = Color.White, tonalElevation = 0.dp) {
                     visibleTabs.forEach { tab ->
@@ -452,9 +537,9 @@ private fun JBeautyTabletApp(api: ApiClient, openBookingsSignal: Int = 0) {
                             icon = { Icon(tab.icon, contentDescription = tab.label, modifier = Modifier.size(20.dp)) },
                             label = { Text(tab.label, fontSize = 10.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1) },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = JBeautyColors.Plum,
-                                selectedTextColor = JBeautyColors.Plum,
-                                indicatorColor = JBeautyColors.PeonySoft,
+                                selectedIconColor = JBeautyColors.BurgundyStart,
+                                selectedTextColor = JBeautyColors.BurgundyStart,
+                                indicatorColor = JBeautyColors.PeonyMuted,
                             ),
                         )
                     }
@@ -483,24 +568,28 @@ private fun JBeautyTabletApp(api: ApiClient, openBookingsSignal: Int = 0) {
 
     // Unlock Screen Overlay
     if (screenLocked) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = JBeautyColors.Background,
+        Box(
+            modifier = Modifier.fillMaxSize().background(bgBrush),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = Color.White,
-                    border = BorderStroke(1.dp, JBeautyColors.Border),
-                    modifier = Modifier.widthIn(max = 360.dp).padding(20.dp),
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = Color.White,
+                border = BorderStroke(1.dp, JBeautyColors.BorderStrong),
+                modifier = Modifier.widthIn(max = 360.dp).padding(20.dp),
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Column(
-                        modifier = Modifier.padding(22.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Icon(Icons.Default.Lock, contentDescription = null, tint = JBeautyColors.Plum, modifier = Modifier.size(34.dp))
-                        Text("الشاشة مقفولة", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = JBeautyColors.Plum)
+                    Image(
+                        painter = painterResource(id = R.drawable.jbeauty_logo),
+                        contentDescription = "Jbeauty BY.JUMANA",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.height(48.dp),
+                    )
+                    Text("الشاشة مقفولة", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = JBeautyColors.Plum)
                         Text("أدخل رمز PIN لفتح الكاشير أو الإدارة", fontSize = 12.5.sp, color = JBeautyColors.TextSecondary)
                         OutlinedTextField(
                             value = pinInput,
@@ -534,7 +623,6 @@ private fun JBeautyTabletApp(api: ApiClient, openBookingsSignal: Int = 0) {
                 }
             }
         }
-    }
 
     // Admin PIN Switch Dialog
     if (showPinModal) {

@@ -504,15 +504,47 @@ export function PosPage({
         <div className="catalog-grid">
           {filteredCatalog.map((item) => {
             const inCartLine = cart.find((l) => l.catalog?.id === item.id);
+            const typeClass =
+              item.type === 'package'
+                ? 'type-package'
+                : item.type === 'product'
+                  ? 'type-product'
+                  : 'type-service';
+            const typeLabel =
+              item.type === 'package'
+                ? item.sessions_count > 1
+                  ? lang === 'ar'
+                    ? `باقة ${item.sessions_count} جلسات`
+                    : `${item.sessions_count} Sessions`
+                  : lang === 'ar'
+                    ? 'باقة'
+                    : 'Package'
+                : item.type === 'product'
+                  ? lang === 'ar'
+                    ? 'منتج'
+                    : 'Product'
+                  : (lang === 'ar' ? item.category_ar : item.category_en) || (lang === 'ar' ? 'جلسة' : 'Session');
+
             return (
               <button
                 key={item.id}
-                className={`catalog-card ${inCartLine ? 'in-cart' : ''}`}
+                className={`catalog-card ${typeClass} ${inCartLine ? 'in-cart' : ''}`}
                 onClick={() => addToCart(item)}
               >
-                {inCartLine && <span className="catalog-qty-badge tabular">{inCartLine.qty}</span>}
+                <div className="catalog-card-top">
+                  <span className="catalog-type-pill">{typeLabel}</span>
+                  {inCartLine ? (
+                    <span className="catalog-qty-badge tabular">{inCartLine.qty}</span>
+                  ) : item.duration_min && item.type !== 'product' ? (
+                    <span className="catalog-meta tabular">
+                      {item.duration_min} {lang === 'ar' ? 'د' : 'm'}
+                    </span>
+                  ) : null}
+                </div>
                 <div className="catalog-name">{lang === 'ar' ? item.name_ar : item.name_en}</div>
-                <div className="catalog-price tabular">{formatMoney(item.price, lang)}</div>
+                <div className="catalog-bottom">
+                  <div className="catalog-price tabular">{formatMoney(item.price, lang)}</div>
+                </div>
               </button>
             );
           })}
@@ -531,7 +563,14 @@ export function PosPage({
               >
                 {lang === 'ar' ? '→ الخدمات' : '← Services'}
               </button>
-              <h3 style={{ fontSize: '1.02rem', fontWeight: 800 }}>{t.cartTitle}</h3>
+              <h3 style={{ fontSize: '1.02rem', fontWeight: 800, color: 'var(--accent)', display: 'flex', alignItems: 'center', gap: 7 }}>
+                <span>{t.cartTitle}</span>
+                {cart.length > 0 && (
+                  <span className="catalog-qty-badge tabular" style={{ minWidth: 22, height: 22, fontSize: '0.74rem' }}>
+                    {cart.reduce((s, l) => s + l.qty, 0)}
+                  </span>
+                )}
+              </h3>
             </div>
             <div style={{ display: 'flex', gap: 6 }}>
               {cart.length > 0 && (
@@ -1152,8 +1191,8 @@ export function PosPage({
           {error && <div style={{ color: 'var(--rose)', fontSize: '0.84rem', fontWeight: 800 }}>{error}</div>}
 
           <button
-            className="btn btn-primary"
-            style={{ width: '100%', minHeight: 52, fontSize: '1.02rem', borderRadius: 10 }}
+            className="btn btn-checkout-luxury"
+            style={{ width: '100%', minHeight: 52, fontSize: '1.02rem', borderRadius: 13 }}
             disabled={cart.length === 0 || submitting}
             onClick={async () => {
               await handleCheckout();

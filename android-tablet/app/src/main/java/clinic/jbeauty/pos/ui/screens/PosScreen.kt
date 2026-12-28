@@ -1,6 +1,9 @@
 package clinic.jbeauty.pos.ui.screens
 
 import android.widget.Toast
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,6 +25,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -391,19 +396,42 @@ fun PosScreen(
             ) {
                 items(filteredCatalog, key = { it.id }) { item ->
                     val inCartQty = cart.find { it.catalogId == item.id }?.qty ?: 0
+                    val isPkg = item.type == "package" || item.sessionsCount > 1
+                    val isProd = item.type == "product"
+                    val pillBg = when {
+                        isPkg -> JBeautyColors.WarmGoldSoft
+                        isProd -> JBeautyColors.EmeraldSoft
+                        else -> JBeautyColors.PeonySoft
+                    }
+                    val pillFg = when {
+                        isPkg -> JBeautyColors.WarmGoldText
+                        isProd -> JBeautyColors.Emerald
+                        else -> JBeautyColors.BurgundyStart
+                    }
+                    val cardBg by animateColorAsState(
+                        targetValue = if (inCartQty > 0) JBeautyColors.PeonySoft else Color.White,
+                        animationSpec = tween(160),
+                        label = "cardBg",
+                    )
+                    val cardScale by animateFloatAsState(
+                        targetValue = if (inCartQty > 0) 1.015f else 1f,
+                        animationSpec = tween(160),
+                        label = "cardScale",
+                    )
                     Surface(
                         onClick = { addCatalogToCart(item) },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (inCartQty > 0) JBeautyColors.PeonySoft else Color.White,
+                        shape = RoundedCornerShape(14.dp),
+                        color = cardBg,
                         border = BorderStroke(
-                            width = if (inCartQty > 0) 1.5.dp else 1.dp,
-                            color = if (inCartQty > 0) JBeautyColors.Plum else JBeautyColors.Border,
+                            width = if (inCartQty > 0) 1.6.dp else 1.dp,
+                            color = if (inCartQty > 0) JBeautyColors.BurgundyStart else JBeautyColors.Border,
                         ),
+                        modifier = Modifier.scale(cardScale),
                     ) {
                         Column(
                             modifier = Modifier
-                                .padding(horizontal = 10.dp, vertical = 9.dp)
-                                .defaultMinSize(minHeight = 76.dp),
+                                .padding(horizontal = 11.dp, vertical = 10.dp)
+                                .defaultMinSize(minHeight = 82.dp),
                             verticalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Row(
@@ -411,21 +439,30 @@ fun PosScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
-                                    text = if (item.sessionsCount > 1) "${item.sessionsCount} جلسات" else item.categoryAr,
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = JBeautyColors.TextMuted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = pillBg,
+                                ) {
+                                    Text(
+                                        text = when {
+                                            item.sessionsCount > 1 -> "باقة ${item.sessionsCount} جلسات"
+                                            isProd -> "منتج"
+                                            else -> item.categoryAr.ifBlank { "جلسة" }
+                                        },
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = pillFg,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                    )
+                                }
                                 if (inCartQty > 0) {
                                     Box(
                                         modifier = Modifier
-                                            .size(20.dp)
+                                            .size(21.dp)
                                             .clip(CircleShape)
-                                            .background(JBeautyColors.Plum),
+                                            .background(JBeautyColors.BurgundyStart),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text("$inCartQty", color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold)
@@ -440,13 +477,13 @@ fun PosScreen(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 lineHeight = 16.sp,
-                                modifier = Modifier.padding(vertical = 3.dp),
+                                modifier = Modifier.padding(vertical = 4.dp),
                             )
                             Text(
                                 text = formatMoney(item.price),
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = JBeautyColors.Plum,
+                                color = JBeautyColors.BurgundyStart,
                             )
                         }
                     }
@@ -468,43 +505,50 @@ fun PosScreen(
                     .padding(11.dp),
                 verticalArrangement = Arrangement.spacedBy(7.dp),
             ) {
-                // Header
-                Row(
+                // Blush Header
+                Surface(
+                    shape = RoundedCornerShape(11.dp),
+                    color = JBeautyColors.PeonySoft,
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = if (cart.isEmpty()) "الفاتورة الحالية" else "الفاتورة (${cart.sumOf { it.qty }})",
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 13.5.sp,
-                        color = JBeautyColors.Plum,
-                    )
-                    if (cart.isNotEmpty()) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Surface(
-                                onClick = { holdCurrentCart() },
-                                shape = RoundedCornerShape(7.dp),
-                                color = JBeautyColors.AmberSoft,
-                            ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (cart.isEmpty()) "الفاتورة الحالية" else "الفاتورة (${cart.sumOf { it.qty }})",
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 13.5.sp,
+                            color = JBeautyColors.BurgundyStart,
+                        )
+                        if (cart.isNotEmpty()) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Surface(
+                                    onClick = { holdCurrentCart() },
+                                    shape = RoundedCornerShape(7.dp),
+                                    color = Color.White,
+                                    border = BorderStroke(1.dp, JBeautyColors.Border),
+                                ) {
+                                    Text(
+                                        text = "تعليق",
+                                        color = JBeautyColors.Amber,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    )
+                                }
                                 Text(
-                                    text = "تعليق",
-                                    color = JBeautyColors.Amber,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    text = "مسح",
+                                    color = JBeautyColors.Rose,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { cart = emptyList(); onClearLinkedAppointment() }
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
                                 )
                             }
-                            Text(
-                                text = "مسح",
-                                color = JBeautyColors.Rose,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable { cart = emptyList(); onClearLinkedAppointment() }
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
                         }
                     }
                 }
@@ -886,22 +930,34 @@ fun PosScreen(
                     }
                 }
 
-                Button(
-                    onClick = { submitCheckout() },
-                    enabled = cart.isNotEmpty() && !submitting,
+                Surface(
+                    onClick = { if (cart.isNotEmpty() && !submitting) submitCheckout() },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(42.dp),
-                    shape = RoundedCornerShape(11.dp),
-                    contentPadding = PaddingValues(0.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = JBeautyColors.Plum),
+                        .height(44.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color.Transparent,
                 ) {
-                    if (submitting) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-                    } else {
-                        Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(17.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("إصدار الفاتورة", fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                if (cart.isNotEmpty() && !submitting) {
+                                    Brush.horizontalGradient(listOf(JBeautyColors.BurgundyStart, JBeautyColors.BurgundyEnd))
+                                } else {
+                                    Brush.horizontalGradient(listOf(JBeautyColors.Plum.copy(alpha = 0.42f), JBeautyColors.BurgundyEnd.copy(alpha = 0.42f)))
+                                }
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (submitting) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                        } else {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
+                                Text("إصدار الفاتورة", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold)
+                            }
+                        }
                     }
                 }
             }

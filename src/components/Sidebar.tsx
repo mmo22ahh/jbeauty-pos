@@ -97,8 +97,10 @@ export function Sidebar({
       {/* Quiet, Refined Desktop & Tablet Sidebar */}
       <aside className="sidebar">
         <div className="brand">
-          <h1>{brandName}</h1>
-          <p>{lang === 'ar' ? 'د. جومانه' : 'Dr. Jomana'}</p>
+          <div className="brand-logo-wrap">
+            <img src="/jbeauty-logo.png" alt={brandName} className="brand-logo-img" />
+          </div>
+          <p>{lang === 'ar' ? 'عيادة د. جومانه للتجميل' : 'Dr. Jumana Studio'}</p>
         </div>
 
         <nav className="nav-list">
@@ -162,16 +164,16 @@ export function Sidebar({
 
       {/* Mobile Slim Top Bar (<= 768px) */}
       <header className="mobile-topbar">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span className="wordmark" style={{ fontSize: '1.65rem', fontWeight: 700, fontStyle: 'italic', color: '#4A182B', lineHeight: 1 }}>
-            {brandName}
-          </span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+          <img src="/jbeauty-logo.png" alt={brandName} className="mobile-logo-img" />
           <span
+            title={shift ? t.shiftOpen : t.shiftClosed}
             style={{
-              width: 7,
-              height: 7,
+              width: 8,
+              height: 8,
               borderRadius: '50%',
               background: shift ? '#166534' : '#9f1239',
+              boxShadow: shift ? '0 0 0 3px rgba(22, 101, 52, 0.14)' : '0 0 0 3px rgba(159, 18, 57, 0.14)',
             }}
           />
         </div>

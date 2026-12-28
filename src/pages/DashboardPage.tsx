@@ -154,8 +154,11 @@ export function DashboardPage({ lang, onViewInvoice }: DashboardPageProps) {
         <div
           className="kpi-card"
           style={{
-            background: (ov.netProfit || 0) >= 0 ? 'var(--peony-soft)' : 'var(--rose-soft)',
-            borderColor: (ov.netProfit || 0) >= 0 ? 'var(--border-strong)' : '#f3cbd3',
+            background:
+              (ov.netProfit || 0) >= 0
+                ? 'linear-gradient(155deg, #fff8fa 0%, #fce8f0 100%)'
+                : 'var(--rose-soft)',
+            borderColor: (ov.netProfit || 0) >= 0 ? '#edc4d3' : '#f3cbd3',
           }}
         >
           <div className="kpi-label">{isRtl ? 'صافي الربح الحقيقي' : 'True Net Profit'}</div>
@@ -217,12 +220,16 @@ export function DashboardPage({ lang, onViewInvoice }: DashboardPageProps) {
               style={{
                 display: 'flex',
                 justifyContent: 'space-between',
-                borderTop: '2px solid var(--accent)',
-                paddingTop: 9,
+                alignItems: 'center',
+                borderTop: '2px solid var(--burgundy)',
+                marginTop: 4,
+                padding: '10px 12px',
+                borderRadius: 11,
+                background: 'linear-gradient(135deg, #fdf3f7 0%, #fae7ee 100%)',
                 fontSize: '0.98rem',
               }}
             >
-              <strong style={{ color: 'var(--accent)' }}>{isRtl ? '(=) صافي الربح النهائي' : '(=) Net Profit'}</strong>
+              <strong style={{ color: 'var(--burgundy)' }}>{isRtl ? '(=) صافي الربح النهائي' : '(=) Net Profit'}</strong>
               <strong className="tabular" style={{ color: (ov.netProfit || 0) >= 0 ? 'var(--emerald)' : 'var(--rose)' }}>
                 {formatMoney(ov.netProfit || 0, lang)} ({ov.netMarginPct || 0}%)
               </strong>

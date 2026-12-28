@@ -607,13 +607,13 @@ fun TreasuryAndReportsScreen(
 private fun KpiBox(label: String, value: String, bg: Color, valueColor: Color, modifier: Modifier) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         color = bg,
-        border = BorderStroke(1.dp, JBeautyColors.Border),
+        border = BorderStroke(1.dp, JBeautyColors.BorderStrong),
     ) {
-        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(label, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = JBeautyColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(value, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = valueColor, maxLines = 1)
+            Text(value, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = valueColor, maxLines = 1)
         }
     }
 }

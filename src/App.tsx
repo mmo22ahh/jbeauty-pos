@@ -302,166 +302,168 @@ export function App() {
           </div>
         )}
 
-        {page === 'pos' && (
-          <PosPage
-            lang={lang}
-            settings={settings}
-            catalog={catalog}
-            staff={staff}
-            clients={clients}
-            prefillAppointment={prefillAppointment}
-            onClearPrefill={() => setPrefillAppointment(null)}
-            onRefreshBootstrap={loadBootstrap}
-            onInvoiceCreated={(inv) => setReceiptInvoice(inv)}
-            onNotify={notify}
-          />
-        )}
+        <div key={page} className={page === 'pos' ? '' : 'page-enter'}>
+          {page === 'pos' && (
+            <PosPage
+              lang={lang}
+              settings={settings}
+              catalog={catalog}
+              staff={staff}
+              clients={clients}
+              prefillAppointment={prefillAppointment}
+              onClearPrefill={() => setPrefillAppointment(null)}
+              onRefreshBootstrap={loadBootstrap}
+              onInvoiceCreated={(inv) => setReceiptInvoice(inv)}
+              onNotify={notify}
+            />
+          )}
 
-        {page === 'invoices' && (
-          <InvoicesPage
-            key={`inv-${dataRevision}`}
-            lang={lang}
-            role={role}
-            onViewInvoice={(inv) => setReceiptInvoice(inv)}
-            onRefreshBootstrap={loadBootstrap}
-          />
-        )}
+          {page === 'invoices' && (
+            <InvoicesPage
+              key={`inv-${dataRevision}`}
+              lang={lang}
+              role={role}
+              onViewInvoice={(inv) => setReceiptInvoice(inv)}
+              onRefreshBootstrap={loadBootstrap}
+            />
+          )}
 
-        {page === 'appointments' && (
-          <AppointmentsPage
-            lang={lang}
-            settings={settings}
-            catalog={catalog}
-            staff={staff}
-            clients={clients}
-            onRefreshBootstrap={loadBootstrap}
-            onSendToPos={handleSendToPos}
-          />
-        )}
+          {page === 'appointments' && (
+            <AppointmentsPage
+              lang={lang}
+              settings={settings}
+              catalog={catalog}
+              staff={staff}
+              clients={clients}
+              onRefreshBootstrap={loadBootstrap}
+              onSendToPos={handleSendToPos}
+            />
+          )}
 
-        {page === 'clients' && (
-          <div>
-            <div className="subtabs">
-              <button
-                className={`subtab ${clientsTab === 'clients' ? 'active' : ''}`}
-                onClick={() => setClientsTab('clients')}
-              >
-                {lang === 'ar' ? 'العملاء والملف الطبي' : 'Clients & Medical File'}
-              </button>
-              <button
-                className={`subtab ${clientsTab === 'packages' ? 'active' : ''}`}
-                onClick={() => setClientsTab('packages')}
-              >
-                {lang === 'ar' ? 'باقات الجلسات' : 'Session Packages'}
-              </button>
-              <button
-                className={`subtab ${clientsTab === 'followups' ? 'active' : ''}`}
-                onClick={() => setClientsTab('followups')}
-              >
-                {lang === 'ar' ? 'مواعيد المتابعة' : 'Follow-Ups'}
-              </button>
+          {page === 'clients' && (
+            <div>
+              <div className="subtabs">
+                <button
+                  className={`subtab ${clientsTab === 'clients' ? 'active' : ''}`}
+                  onClick={() => setClientsTab('clients')}
+                >
+                  {lang === 'ar' ? 'العملاء والملف الطبي' : 'Clients & Medical File'}
+                </button>
+                <button
+                  className={`subtab ${clientsTab === 'packages' ? 'active' : ''}`}
+                  onClick={() => setClientsTab('packages')}
+                >
+                  {lang === 'ar' ? 'باقات الجلسات' : 'Session Packages'}
+                </button>
+                <button
+                  className={`subtab ${clientsTab === 'followups' ? 'active' : ''}`}
+                  onClick={() => setClientsTab('followups')}
+                >
+                  {lang === 'ar' ? 'مواعيد المتابعة' : 'Follow-Ups'}
+                </button>
+              </div>
+              {clientsTab === 'clients' && (
+                <ClientsPage
+                  lang={lang}
+                  onRefreshBootstrap={loadBootstrap}
+                  onViewInvoice={(inv) => setReceiptInvoice(inv)}
+                />
+              )}
+              {clientsTab === 'packages' && (
+                <PackagesPage lang={lang} staff={staff} onRefreshBootstrap={loadBootstrap} />
+              )}
+              {clientsTab === 'followups' && <FollowupsPage lang={lang} />}
             </div>
-            {clientsTab === 'clients' && (
-              <ClientsPage
-                lang={lang}
-                onRefreshBootstrap={loadBootstrap}
-                onViewInvoice={(inv) => setReceiptInvoice(inv)}
-              />
-            )}
-            {clientsTab === 'packages' && (
-              <PackagesPage lang={lang} staff={staff} onRefreshBootstrap={loadBootstrap} />
-            )}
-            {clientsTab === 'followups' && <FollowupsPage lang={lang} />}
-          </div>
-        )}
+          )}
 
-        {page === 'shifts' && (
-          <div>
-            <div className="subtabs">
-              <button
-                className={`subtab ${ledgerTab === 'ledger' ? 'active' : ''}`}
-                onClick={() => setLedgerTab('ledger')}
-              >
-                {lang === 'ar' ? 'كشف الحساب' : 'Cash Flow'}
-              </button>
-              <button
-                className={`subtab ${ledgerTab === 'daily' ? 'active' : ''}`}
-                onClick={() => setLedgerTab('daily')}
-              >
-                {lang === 'ar' ? 'الجرد (PDF / Excel)' : 'Z-Report'}
-              </button>
-              <button
-                className={`subtab ${ledgerTab === 'shifts' ? 'active' : ''}`}
-                onClick={() => setLedgerTab('shifts')}
-              >
-                {lang === 'ar' ? 'الوردية والمصروفات' : 'Shift & Expenses'}
-              </button>
-              <button
-                className={`subtab ${ledgerTab === 'reports' ? 'active' : ''}`}
-                onClick={() => setLedgerTab('reports')}
-              >
-                {lang === 'ar' ? 'الملخص' : 'Summary'}
-              </button>
+          {page === 'shifts' && (
+            <div>
+              <div className="subtabs">
+                <button
+                  className={`subtab ${ledgerTab === 'ledger' ? 'active' : ''}`}
+                  onClick={() => setLedgerTab('ledger')}
+                >
+                  {lang === 'ar' ? 'كشف الحساب' : 'Cash Flow'}
+                </button>
+                <button
+                  className={`subtab ${ledgerTab === 'daily' ? 'active' : ''}`}
+                  onClick={() => setLedgerTab('daily')}
+                >
+                  {lang === 'ar' ? 'الجرد (PDF / Excel)' : 'Z-Report'}
+                </button>
+                <button
+                  className={`subtab ${ledgerTab === 'shifts' ? 'active' : ''}`}
+                  onClick={() => setLedgerTab('shifts')}
+                >
+                  {lang === 'ar' ? 'الوردية والمصروفات' : 'Shift & Expenses'}
+                </button>
+                <button
+                  className={`subtab ${ledgerTab === 'reports' ? 'active' : ''}`}
+                  onClick={() => setLedgerTab('reports')}
+                >
+                  {lang === 'ar' ? 'الملخص' : 'Summary'}
+                </button>
+              </div>
+              {ledgerTab === 'ledger' && (
+                <LedgerPage key={`led-${dataRevision}`} lang={lang} onViewInvoice={(inv) => setReceiptInvoice(inv)} />
+              )}
+              {ledgerTab === 'daily' && (
+                <DailyAuditPage
+                  lang={lang}
+                  settings={settings}
+                  onViewInvoice={(inv) => setReceiptInvoice(inv)}
+                />
+              )}
+              {ledgerTab === 'shifts' && (
+                <ShiftsPage lang={lang} onRefreshBootstrap={loadBootstrap} />
+              )}
+              {ledgerTab === 'reports' && (
+                <DashboardPage lang={lang} onViewInvoice={(inv) => setReceiptInvoice(inv)} />
+              )}
             </div>
-            {ledgerTab === 'ledger' && (
-              <LedgerPage key={`led-${dataRevision}`} lang={lang} onViewInvoice={(inv) => setReceiptInvoice(inv)} />
-            )}
-            {ledgerTab === 'daily' && (
-              <DailyAuditPage
-                lang={lang}
-                settings={settings}
-                onViewInvoice={(inv) => setReceiptInvoice(inv)}
-              />
-            )}
-            {ledgerTab === 'shifts' && (
-              <ShiftsPage lang={lang} onRefreshBootstrap={loadBootstrap} />
-            )}
-            {ledgerTab === 'reports' && (
-              <DashboardPage lang={lang} onViewInvoice={(inv) => setReceiptInvoice(inv)} />
-            )}
-          </div>
-        )}
+          )}
 
-        {page === 'settings' && role === 'admin' && (
-          <div>
-            <div className="subtabs">
-              <button
-                className={`subtab ${adminTab === 'catalog' ? 'active' : ''}`}
-                onClick={() => setAdminTab('catalog')}
-              >
-                {lang === 'ar' ? 'الخدمات والأسعار والإعدادات' : 'Services, Prices & Settings'}
-              </button>
-              <button
-                className={`subtab ${adminTab === 'inventory' ? 'active' : ''}`}
-                onClick={() => setAdminTab('inventory')}
-              >
-                {lang === 'ar' ? 'المخزون والمستهلكات' : 'Inventory & Supplies'}
-                {lowStockCount > 0 ? ` (${lowStockCount})` : ''}
-              </button>
-              <button
-                className={`subtab ${adminTab === 'staff' ? 'active' : ''}`}
-                onClick={() => setAdminTab('staff')}
-              >
-                {lang === 'ar' ? 'الدكتورة والطاقم' : 'Doctor & Staff'}
-              </button>
+          {page === 'settings' && role === 'admin' && (
+            <div>
+              <div className="subtabs">
+                <button
+                  className={`subtab ${adminTab === 'catalog' ? 'active' : ''}`}
+                  onClick={() => setAdminTab('catalog')}
+                >
+                  {lang === 'ar' ? 'الخدمات والأسعار والإعدادات' : 'Services, Prices & Settings'}
+                </button>
+                <button
+                  className={`subtab ${adminTab === 'inventory' ? 'active' : ''}`}
+                  onClick={() => setAdminTab('inventory')}
+                >
+                  {lang === 'ar' ? 'المخزون والمستهلكات' : 'Inventory & Supplies'}
+                  {lowStockCount > 0 ? ` (${lowStockCount})` : ''}
+                </button>
+                <button
+                  className={`subtab ${adminTab === 'staff' ? 'active' : ''}`}
+                  onClick={() => setAdminTab('staff')}
+                >
+                  {lang === 'ar' ? 'الدكتورة والطاقم' : 'Doctor & Staff'}
+                </button>
+              </div>
+              {adminTab === 'catalog' && (
+                <SettingsCatalogPage
+                  lang={lang}
+                  settings={settings}
+                  storageMode={storageMode}
+                  catalog={catalog}
+                  onRefreshBootstrap={loadBootstrap}
+                />
+              )}
+              {adminTab === 'inventory' && (
+                <InventoryPage lang={lang} onRefreshBootstrap={loadBootstrap} />
+              )}
+              {adminTab === 'staff' && (
+                <StaffPage lang={lang} onRefreshBootstrap={loadBootstrap} />
+              )}
             </div>
-            {adminTab === 'catalog' && (
-              <SettingsCatalogPage
-                lang={lang}
-                settings={settings}
-                storageMode={storageMode}
-                catalog={catalog}
-                onRefreshBootstrap={loadBootstrap}
-              />
-            )}
-            {adminTab === 'inventory' && (
-              <InventoryPage lang={lang} onRefreshBootstrap={loadBootstrap} />
-            )}
-            {adminTab === 'staff' && (
-              <StaffPage lang={lang} onRefreshBootstrap={loadBootstrap} />
-            )}
-          </div>
-        )}
+          )}
+        </div>
       </main>
 
       <ReceiptModal
@@ -484,18 +486,20 @@ export function App() {
           style={{
             position: 'fixed',
             inset: 0,
-            background: '#faf8f9',
+            background: 'linear-gradient(165deg, #fceaf0 0%, #f7dfe8 55%, #fef8fa 100%)',
             display: 'grid',
             placeItems: 'center',
             zIndex: 200,
             padding: 20,
           }}
         >
-          <div className="modal-card" style={{ maxWidth: 340, textAlign: 'center' }}>
-            <div className="wordmark" style={{ fontSize: '2rem', fontWeight: 700, fontStyle: 'italic', color: '#4A182B' }}>
-              {settings?.clinic_name || 'jBeauty'}
-            </div>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginBottom: 16 }}>
+          <div className="modal-card page-enter" style={{ maxWidth: 360, textAlign: 'center', padding: '28px 24px', borderRadius: 24 }}>
+            <img
+              src="/jbeauty-logo.png"
+              alt={settings?.clinic_name || 'Jbeauty BY.JUMANA'}
+              style={{ height: 56, width: 'auto', margin: '0 auto 10px', display: 'block', objectFit: 'contain' }}
+            />
+            <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', marginBottom: 18 }}>
               {lang === 'ar' ? 'الشاشة مقفولة — أدخل الرقم السري للمتابعة' : 'Terminal Locked — Enter PIN to unlock'}
             </p>
             <form className="form-grid" onSubmit={handleVerifyPin}>
@@ -511,7 +515,7 @@ export function App() {
                 required
               />
               {pinError && <div style={{ color: 'var(--rose)', fontSize: '0.82rem', fontWeight: 700 }}>{pinError}</div>}
-              <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
+              <button type="submit" className="btn btn-checkout-luxury" style={{ width: '100%' }}>
                 {lang === 'ar' ? 'فتح الكاشير' : 'Unlock'}
               </button>
               <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>{t.pinHint}</div>
