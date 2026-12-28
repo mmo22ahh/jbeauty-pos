@@ -31,6 +31,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -61,6 +62,15 @@ private data class GridPt(val x: Int, val y: Int)
 private const val GRID_SIZE = 16
 private const val PREF_FILE = "jbeauty_prefs"
 private const val PREF_BEST = "jbeauty_snake_best"
+
+private val BarbieRoseDark = Color(0xFFAD1457)
+private val BarbiePink = Color(0xFFE91E63)
+private val BarbiePinkMid = Color(0xFFEC407A)
+private val BarbiePinkSoft = Color(0xFFF48FB1)
+private val BarbieBorder = Color(0xFFF2B4CB)
+private val BarbieTileLight = Color(0xFFFFF6FA)
+private val BarbieTileAlt = Color(0xFFFFEAF2)
+private val BarbieBoardFrame = Color(0xFFFFD9E8)
 
 private fun oppositeDir(d: SnakeDir): SnakeDir = when (d) {
     SnakeDir.UP -> SnakeDir.DOWN
@@ -165,38 +175,51 @@ fun SnakeGameDialog(onDismiss: () -> Unit) {
     ) {
         Surface(
             modifier = Modifier
-                .widthIn(max = 380.dp)
+                .widthIn(max = 385.dp)
                 .fillMaxWidth(0.92f),
-            shape = RoundedCornerShape(22.dp),
-            color = Color(0xFFFFFAFC),
-            border = BorderStroke(1.5.dp, JBeautyColors.BorderStrong),
+            shape = RoundedCornerShape(24.dp),
+            color = Color(0xFFFFF5F9),
+            border = BorderStroke(2.dp, BarbieBorder),
         ) {
             Column(
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0xFFFFF6FA), Color(0xFFFDE2EC), Color(0xFFFFF8FB)),
+                        ),
+                    )
+                    .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 // Header
-                Row(
+                Surface(
+                    shape = RoundedCornerShape(15.dp),
+                    color = Color.White.copy(alpha = 0.85f),
+                    border = BorderStroke(1.dp, BarbieBorder),
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Image(
-                            painter = painterResource(id = R.drawable.jbeauty_logo),
-                            contentDescription = "JBEAUTY",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.height(24.dp),
-                        )
-                        Text(
-                            text = "استراحة — لعبة الثعبان",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = JBeautyColors.Plum,
-                        )
-                    }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Default.Close, contentDescription = "إغلاق", tint = JBeautyColors.TextSecondary, modifier = Modifier.size(18.dp))
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Image(
+                                painter = painterResource(id = R.drawable.jbeauty_logo),
+                                contentDescription = "JBEAUTY",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.height(23.dp),
+                            )
+                            Text(
+                                text = "استراحة — لعبة الثعبان",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = BarbieRoseDark,
+                            )
+                        }
+                        IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Default.Close, contentDescription = "إغلاق", tint = BarbieRoseDark, modifier = Modifier.size(18.dp))
+                        }
                     }
                 }
 
@@ -207,16 +230,16 @@ fun SnakeGameDialog(onDismiss: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Surface(shape = RoundedCornerShape(10.dp), color = Color.White, border = BorderStroke(1.dp, JBeautyColors.Border)) {
+                        Surface(shape = RoundedCornerShape(11.dp), color = Color.White, border = BorderStroke(1.dp, BarbieBorder)) {
                             Row(modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("النقاط", fontSize = 11.sp, color = JBeautyColors.TextSecondary, fontWeight = FontWeight.Bold)
-                                Text("$score", fontSize = 13.sp, color = JBeautyColors.BurgundyStart, fontWeight = FontWeight.ExtraBold)
+                                Text("النقاط", fontSize = 11.sp, color = Color(0xFF9C5873), fontWeight = FontWeight.Bold)
+                                Text("$score", fontSize = 13.5.sp, color = BarbiePink, fontWeight = FontWeight.ExtraBold)
                             }
                         }
-                        Surface(shape = RoundedCornerShape(10.dp), color = Color.White, border = BorderStroke(1.dp, JBeautyColors.Border)) {
+                        Surface(shape = RoundedCornerShape(11.dp), color = Color.White, border = BorderStroke(1.dp, BarbieBorder)) {
                             Row(modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.EmojiEvents, contentDescription = null, tint = JBeautyColors.WarmGoldText, modifier = Modifier.size(13.dp))
-                                Text("$best", fontSize = 13.sp, color = JBeautyColors.WarmGoldText, fontWeight = FontWeight.ExtraBold)
+                                Icon(Icons.Default.EmojiEvents, contentDescription = null, tint = BarbiePink, modifier = Modifier.size(13.dp))
+                                Text("$best", fontSize = 13.sp, color = BarbieRoseDark, fontWeight = FontWeight.ExtraBold)
                             }
                         }
                     }
@@ -226,14 +249,15 @@ fun SnakeGameDialog(onDismiss: () -> Unit) {
                             val selected = speed == sp
                             Surface(
                                 onClick = { speed = sp },
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (selected) JBeautyColors.BurgundyStart else JBeautyColors.PeonySoft,
+                                shape = RoundedCornerShape(9.dp),
+                                color = if (selected) BarbiePink else Color.White,
+                                border = if (!selected) BorderStroke(1.dp, BarbieBorder) else null,
                             ) {
                                 Text(
                                     text = sp.labelAr,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (selected) Color.White else JBeautyColors.Plum,
+                                    color = if (selected) Color.White else BarbieRoseDark,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                                 )
                             }
@@ -241,7 +265,7 @@ fun SnakeGameDialog(onDismiss: () -> Unit) {
                     }
                 }
 
-                // LTR Board + Touch Drag Gesture
+                // LTR Barbie-Pink Checkerboard + Heart Treat
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     var dragAccX by remember { mutableStateOf(0f) }
                     var dragAccY by remember { mutableStateOf(0f) }
@@ -251,8 +275,8 @@ fun SnakeGameDialog(onDismiss: () -> Unit) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(1f)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color(0xFFFDF4F7))
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(BarbieBoardFrame)
                             .pointerInput(Unit) {
                                 detectDragGestures(
                                     onDragStart = {
@@ -277,16 +301,16 @@ fun SnakeGameDialog(onDismiss: () -> Unit) {
                                 )
                             },
                     ) {
-                        Canvas(modifier = Modifier.fillMaxSize().padding(5.dp)) {
+                        Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
                             val cellW = size.width / GRID_SIZE
                             val cellH = size.height / GRID_SIZE
                             val gap = 1.6.dp.toPx()
 
-                            // Soft subtle cells
+                            // Checkerboard soft pink tiles
                             for (y in 0 until GRID_SIZE) {
                                 for (x in 0 until GRID_SIZE) {
                                     drawRoundRect(
-                                        color = Color.White.copy(alpha = 0.62f),
+                                        color = if ((x + y) % 2 == 1) BarbieTileAlt else BarbieTileLight,
                                         topLeft = Offset(x * cellW + gap / 2, y * cellH + gap / 2),
                                         size = Size(cellW - gap, cellH - gap),
                                         cornerRadius = CornerRadius(4.dp.toPx()),
@@ -294,32 +318,66 @@ fun SnakeGameDialog(onDismiss: () -> Unit) {
                                 }
                             }
 
-                            // Food pearl
-                            val foodCenter = Offset((food.x + 0.5f) * cellW, (food.y + 0.5f) * cellH)
+                            // Cute pink heart food
+                            val cx = (food.x + 0.5f) * cellW
+                            val cy = (food.y + 0.5f) * cellH
+                            val hw = cellW * 0.42f
+                            val hh = cellH * 0.42f
+                            val heart = Path().apply {
+                                moveTo(cx, cy + hh * 0.85f)
+                                cubicTo(
+                                    cx - hw * 1.1f, cy + hh * 0.1f,
+                                    cx - hw * 1.0f, cy - hh * 0.85f,
+                                    cx, cy - hh * 0.25f,
+                                )
+                                cubicTo(
+                                    cx + hw * 1.0f, cy - hh * 0.85f,
+                                    cx + hw * 1.1f, cy + hh * 0.1f,
+                                    cx, cy + hh * 0.85f,
+                                )
+                                close()
+                            }
+                            drawPath(heart, color = BarbiePink)
                             drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(Color(0xFFF4C9D6), Color(0xFFB87C4C), Color(0xFF7D1234)),
-                                    center = foodCenter - Offset(cellW * 0.12f, cellH * 0.12f),
-                                    radius = cellW * 0.45f,
-                                ),
-                                radius = cellW * 0.38f,
-                                center = foodCenter,
+                                color = Color(0xFFFFC2D9),
+                                radius = cellW * 0.08f,
+                                center = Offset(cx - hw * 0.35f, cy - hh * 0.22f),
                             )
 
-                            // Snake body & head
+                            // Barbie pink gradient snake segments + eyes on head
                             snake.forEachIndexed { idx, seg ->
                                 val isHead = idx == 0
+                                val ratio = idx.toFloat() / maxOf(8, snake.size).toFloat()
                                 val segColor = when {
-                                    isHead -> JBeautyColors.BurgundyStart
-                                    idx < snake.size / 2 -> JBeautyColors.BurgundyEnd
-                                    else -> Color(0xFFC96C8B)
+                                    isHead -> Color(0xFFC2185B)
+                                    ratio < 0.45f -> BarbiePinkMid
+                                    else -> BarbiePinkSoft
                                 }
+                                val left = seg.x * cellW + gap / 2
+                                val top = seg.y * cellH + gap / 2
+                                val w = cellW - gap
+                                val h = cellH - gap
                                 drawRoundRect(
                                     color = segColor,
-                                    topLeft = Offset(seg.x * cellW + gap / 2, seg.y * cellH + gap / 2),
-                                    size = Size(cellW - gap, cellH - gap),
-                                    cornerRadius = CornerRadius(if (isHead) 6.dp.toPx() else 5.dp.toPx()),
+                                    topLeft = Offset(left, top),
+                                    size = Size(w, h),
+                                    cornerRadius = CornerRadius(if (isHead) 6.5.dp.toPx() else 5.5.dp.toPx()),
                                 )
+                                if (isHead) {
+                                    val e1: Offset
+                                    val e2: Offset
+                                    if (currentDir == SnakeDir.LEFT || currentDir == SnakeDir.RIGHT) {
+                                        e1 = Offset(left + w * 0.52f, top + h * 0.32f)
+                                        e2 = Offset(left + w * 0.52f, top + h * 0.68f)
+                                    } else {
+                                        e1 = Offset(left + w * 0.32f, top + h * 0.52f)
+                                        e2 = Offset(left + w * 0.68f, top + h * 0.52f)
+                                    }
+                                    drawCircle(Color.White, radius = w * 0.14f, center = e1)
+                                    drawCircle(Color.White, radius = w * 0.14f, center = e2)
+                                    drawCircle(JBeautyColors.Plum, radius = w * 0.07f, center = e1)
+                                    drawCircle(JBeautyColors.Plum, radius = w * 0.07f, center = e2)
+                                }
                             }
                         }
 
@@ -327,7 +385,7 @@ fun SnakeGameDialog(onDismiss: () -> Unit) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(Color(0xFFFDF4F7).copy(alpha = 0.88f)),
+                                    .background(Color(0xFFFFF0F7).copy(alpha = 0.88f)),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Column(
@@ -338,18 +396,18 @@ fun SnakeGameDialog(onDismiss: () -> Unit) {
                                         text = if (gameOver) "انتهت الجولة!" else "اللعبة متوقفة مؤقتاً",
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = JBeautyColors.BurgundyStart,
+                                        color = BarbieRoseDark,
                                     )
                                     Text(
                                         text = "النقاط: $score • الأفضل: $best",
                                         fontSize = 12.5.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = JBeautyColors.TextSecondary,
+                                        color = Color(0xFF8D4D66),
                                     )
                                     CompactActionButton(
                                         label = if (gameOver) "العب تاني" else "كمّل لعب",
                                         icon = if (gameOver) Icons.Default.Refresh else Icons.Default.PlayArrow,
-                                        containerColor = JBeautyColors.BurgundyStart,
+                                        containerColor = BarbiePink,
                                         onClick = { if (gameOver) restart() else paused = false },
                                     )
                                 }
@@ -358,7 +416,7 @@ fun SnakeGameDialog(onDismiss: () -> Unit) {
                     }
                 }
 
-                // Controls: Compact LTR D-Pad + Pause/Restart actions
+                // Controls: Compact LTR Barbie-Pink D-Pad + Pause/Restart actions
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -387,6 +445,7 @@ fun SnakeGameDialog(onDismiss: () -> Unit) {
                             CompactActionButton(
                                 label = if (paused) "كمّل" else "إيقاف",
                                 icon = if (paused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                                containerColor = BarbieRoseDark,
                                 outlined = true,
                                 enabled = !gameOver,
                                 onClick = { paused = !paused },
@@ -394,6 +453,7 @@ fun SnakeGameDialog(onDismiss: () -> Unit) {
                             CompactActionButton(
                                 label = "إعادة",
                                 icon = Icons.Default.Refresh,
+                                containerColor = BarbieRoseDark,
                                 outlined = true,
                                 onClick = { restart() },
                             )
@@ -401,7 +461,8 @@ fun SnakeGameDialog(onDismiss: () -> Unit) {
                         Text(
                             text = "اسحب على الشاشة أو استخدم الأسهم",
                             fontSize = 11.sp,
-                            color = JBeautyColors.TextMuted,
+                            color = Color(0xFF9C5873),
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
@@ -414,13 +475,13 @@ fun SnakeGameDialog(onDismiss: () -> Unit) {
 private fun DpadBtn(icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(11.dp),
         color = Color.White,
-        border = BorderStroke(1.dp, JBeautyColors.BorderStrong),
+        border = BorderStroke(1.5.dp, BarbieBorder),
         modifier = Modifier.size(38.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = JBeautyColors.Plum, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = null, tint = BarbieRoseDark, modifier = Modifier.size(20.dp))
         }
     }
 }

@@ -12,8 +12,8 @@ android {
         applicationId = "clinic.jbeauty.pos"
         minSdk = 24
         targetSdk = 36
-        versionCode = 208
-        versionName = "2.0.8"
+        versionCode = 209
+        versionName = "2.0.9"
     }
 
     signingConfigs {

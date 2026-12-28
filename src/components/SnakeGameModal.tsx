@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Pause, Play, RotateCcw, Trophy, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Pause, Play, RotateCcw, Sparkles, Trophy, X } from 'lucide-react';
 import { Lang } from '../types';
 
 interface SnakeGameModalProps {
@@ -125,7 +125,6 @@ export function SnakeGameModal({ lang, onClose }: SnakeGameModalProps) {
           y: head.y + (nextDir === 'DOWN' ? 1 : nextDir === 'UP' ? -1 : 0),
         };
 
-        // Wall collision
         if (
           nextHead.x < 0 ||
           nextHead.x >= GRID_SIZE ||
@@ -177,24 +176,35 @@ export function SnakeGameModal({ lang, onClose }: SnakeGameModalProps) {
         style={{
           maxWidth: 420,
           padding: '18px 18px 20px',
-          borderRadius: 22,
-          background: 'linear-gradient(180deg, #fffafc 0%, #fdf3f7 100%)',
-          border: '1.5px solid #eccfd9',
+          borderRadius: 24,
+          background: 'linear-gradient(165deg, #fff5f9 0%, #fde2ed 55%, #fff8fb 100%)',
+          border: '2px solid #f4b7ce',
+          boxShadow: '0 20px 50px rgba(194, 24, 91, 0.2)',
         }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            marginBottom: 12,
+            background: 'rgba(255, 255, 255, 0.78)',
+            border: '1px solid #f6c9da',
+            borderRadius: 16,
+            padding: '8px 12px',
+          }}
+        >
           <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
             <img
               src="/jbeauty-logo.png"
               alt="JBEAUTY"
               style={{ height: 24, width: 'auto', objectFit: 'contain' }}
             />
-            <div>
-              <div style={{ fontWeight: 800, fontSize: '0.96rem', color: 'var(--accent)' }}>
-                {isRtl ? 'استراحة — لعبة الثعبان' : 'Break Time — Snake'}
-              </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 800, fontSize: '0.94rem', color: '#9e194d' }}>
+              <Sparkles size={14} color="#e91e63" />
+              <span>{isRtl ? 'استراحة — لعبة الثعبان' : 'J BEAUTY Snake'}</span>
             </div>
           </div>
           <button
@@ -202,7 +212,7 @@ export function SnakeGameModal({ lang, onClose }: SnakeGameModalProps) {
             className="qty-btn"
             onClick={onClose}
             aria-label={isRtl ? 'إغلاق' : 'Close'}
-            style={{ background: '#fff', border: '1px solid var(--border)' }}
+            style={{ background: '#fff', border: '1px solid #f3c4d6', borderRadius: 10, color: '#9e194d' }}
           >
             <X size={16} />
           </button>
@@ -222,41 +232,41 @@ export function SnakeGameModal({ lang, onClose }: SnakeGameModalProps) {
           <div style={{ display: 'flex', gap: 8 }}>
             <div
               style={{
-                background: '#fff',
-                border: '1px solid var(--border)',
-                borderRadius: 11,
+                background: 'rgba(255, 255, 255, 0.92)',
+                border: '1.5px solid #f3bfd4',
+                borderRadius: 12,
                 padding: '6px 12px',
                 display: 'flex',
                 alignItems: 'center',
                 gap: 6,
               }}
             >
-              <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)', fontWeight: 700 }}>
+              <span style={{ fontSize: '0.76rem', color: '#9c5873', fontWeight: 700 }}>
                 {isRtl ? 'النقاط' : 'Score'}
               </span>
-              <strong className="tabular" style={{ color: 'var(--burgundy)', fontSize: '1.02rem' }}>
+              <strong className="tabular" style={{ color: '#d81b60', fontSize: '1.04rem' }}>
                 {score}
               </strong>
             </div>
             <div
               style={{
-                background: '#fff',
-                border: '1px solid var(--border)',
-                borderRadius: 11,
+                background: 'rgba(255, 255, 255, 0.92)',
+                border: '1.5px solid #f3bfd4',
+                borderRadius: 12,
                 padding: '6px 12px',
                 display: 'flex',
                 alignItems: 'center',
                 gap: 5,
               }}
             >
-              <Trophy size={13} color="#b87c4c" />
-              <strong className="tabular" style={{ color: '#92400e', fontSize: '0.98rem' }}>
+              <Trophy size={13} color="#e91e63" />
+              <strong className="tabular" style={{ color: '#880e4f', fontSize: '1rem' }}>
                 {best}
               </strong>
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: 4, background: '#f5e8ed', padding: 3, borderRadius: 10 }}>
+          <div style={{ display: 'flex', gap: 4, background: 'rgba(255,255,255,0.75)', border: '1px solid #f3c4d6', padding: 3, borderRadius: 11 }}>
             {(['slow', 'normal', 'fast'] as SpeedKey[]).map((k) => (
               <button
                 key={k}
@@ -264,14 +274,15 @@ export function SnakeGameModal({ lang, onClose }: SnakeGameModalProps) {
                 onClick={() => setSpeed(k)}
                 style={{
                   border: 'none',
-                  borderRadius: 7,
-                  padding: '4px 9px',
+                  borderRadius: 8,
+                  padding: '4px 10px',
                   fontSize: '0.74rem',
-                  fontWeight: 700,
+                  fontWeight: 800,
                   fontFamily: 'inherit',
                   cursor: 'pointer',
-                  background: speed === k ? '#7d1234' : 'transparent',
-                  color: speed === k ? '#fff' : 'var(--text-muted)',
+                  background: speed === k ? 'linear-gradient(135deg, #e91e63 0%, #9e194d 100%)' : 'transparent',
+                  color: speed === k ? '#fff' : '#8d4d66',
+                  boxShadow: speed === k ? '0 2px 8px rgba(233, 30, 99, 0.28)' : undefined,
                 }}
               >
                 {isRtl ? SPEEDS[k].ar : SPEEDS[k].en}
@@ -280,7 +291,7 @@ export function SnakeGameModal({ lang, onClose }: SnakeGameModalProps) {
           </div>
         </div>
 
-        {/* Game Board (Always LTR so coordinates & arrows stay consistent) */}
+        {/* Barbie-Pink Checkerboard Game Board (LTR) */}
         <div
           dir="ltr"
           onTouchStart={(e) => {
@@ -306,14 +317,14 @@ export function SnakeGameModal({ lang, onClose }: SnakeGameModalProps) {
             aspectRatio: '1 / 1',
             maxWidth: 360,
             margin: '0 auto',
-            background: '#fdf5f8',
-            borderRadius: 16,
-            border: '2px solid #e6c8d4',
-            boxShadow: 'inset 0 2px 10px rgba(74, 24, 43, 0.05)',
+            background: '#ffd9e8',
+            borderRadius: 18,
+            border: '2.5px solid #f09ebc',
+            boxShadow: 'inset 0 2px 12px rgba(216, 27, 96, 0.1), 0 8px 22px rgba(216, 27, 96, 0.12)',
             display: 'grid',
             gridTemplateColumns: `repeat(${GRID_SIZE}, 1fr)`,
             gridTemplateRows: `repeat(${GRID_SIZE}, 1fr)`,
-            padding: 4,
+            padding: 5,
             gap: 1.5,
             touchAction: 'none',
             userSelect: 'none',
@@ -326,19 +337,24 @@ export function SnakeGameModal({ lang, onClose }: SnakeGameModalProps) {
             const isHead = segIndex === 0;
             const isBody = segIndex !== undefined && segIndex > 0;
             const isFood = food.x === x && food.y === y;
+            const isCheckerAlt = (x + y) % 2 === 1;
 
-            let bg = 'rgba(255, 255, 255, 0.55)';
+            let bg = isCheckerAlt ? '#ffeaf2' : '#fff6fa';
             let radius = '4px';
+            let shadow: string | undefined;
             if (isHead) {
-              bg = '#7d1234';
-              radius = '6px';
+              bg = 'linear-gradient(145deg, #ff3d8b 0%, #c2185b 100%)';
+              radius = '7px';
+              shadow = '0 2px 6px rgba(194, 24, 91, 0.42)';
             } else if (isBody) {
               const t = Math.min(1, segIndex / Math.max(8, snake.length));
-              bg = t < 0.45 ? '#9e2148' : '#c96c8b';
-              radius = '5px';
-            } else if (isFood) {
-              bg = 'radial-gradient(circle at 35% 35%, #f4c9d6 0%, #b87c4c 60%, #7d1234 100%)';
-              radius = '999px';
+              bg =
+                t < 0.35
+                  ? 'linear-gradient(145deg, #f54288 0%, #d81b60 100%)'
+                  : t < 0.7
+                    ? 'linear-gradient(145deg, #f974a6 0%, #ec407a 100%)'
+                    : 'linear-gradient(145deg, #fba1c4 0%, #f472a4 100%)';
+              radius = '6px';
             }
 
             return (
@@ -350,8 +366,7 @@ export function SnakeGameModal({ lang, onClose }: SnakeGameModalProps) {
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  transform: isFood ? 'scale(0.88)' : undefined,
-                  boxShadow: isHead ? '0 1px 4px rgba(125,18,52,0.35)' : undefined,
+                  boxShadow: shadow,
                 }}
               >
                 {isHead && (
@@ -362,9 +377,22 @@ export function SnakeGameModal({ lang, onClose }: SnakeGameModalProps) {
                       gap: 3,
                     }}
                   >
-                    <span style={{ width: 3, height: 3, borderRadius: '50%', background: '#fff' }} />
-                    <span style={{ width: 3, height: 3, borderRadius: '50%', background: '#fff' }} />
+                    <span style={{ width: 4, height: 4, borderRadius: '50%', background: '#fff', display: 'grid', placeItems: 'center' }}>
+                      <span style={{ width: 1.8, height: 1.8, borderRadius: '50%', background: '#4a182b' }} />
+                    </span>
+                    <span style={{ width: 4, height: 4, borderRadius: '50%', background: '#fff', display: 'grid', placeItems: 'center' }}>
+                      <span style={{ width: 1.8, height: 1.8, borderRadius: '50%', background: '#4a182b' }} />
+                    </span>
                   </div>
+                )}
+                {isFood && (
+                  <svg viewBox="0 0 24 24" style={{ width: '82%', height: '82%', filter: 'drop-shadow(0 1px 3px rgba(216,27,96,0.45))' }}>
+                    <path
+                      d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"
+                      fill="#e91e63"
+                    />
+                    <circle cx="8" cy="7.5" r="1.4" fill="#ffc2d9" opacity="0.9" />
+                  </svg>
                 )}
               </div>
             );
@@ -376,9 +404,9 @@ export function SnakeGameModal({ lang, onClose }: SnakeGameModalProps) {
               style={{
                 position: 'absolute',
                 inset: 0,
-                background: 'rgba(253, 245, 248, 0.88)',
-                backdropFilter: 'blur(4px)',
-                borderRadius: 14,
+                background: 'rgba(255, 240, 247, 0.88)',
+                backdropFilter: 'blur(5px)',
+                borderRadius: 15,
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
@@ -388,7 +416,7 @@ export function SnakeGameModal({ lang, onClose }: SnakeGameModalProps) {
                 textAlign: 'center',
               }}
             >
-              <div style={{ fontWeight: 800, fontSize: '1.15rem', color: 'var(--burgundy)' }}>
+              <div style={{ fontWeight: 800, fontSize: '1.18rem', color: '#ad1457' }}>
                 {gameOver
                   ? isRtl
                     ? 'انتهت الجولة!'
@@ -397,14 +425,22 @@ export function SnakeGameModal({ lang, onClose }: SnakeGameModalProps) {
                     ? 'اللعبة متوقفة مؤقتاً'
                     : 'Paused'}
               </div>
-              <div style={{ fontSize: '0.86rem', color: 'var(--text-muted)', fontWeight: 700 }}>
+              <div style={{ fontSize: '0.88rem', color: '#7b3c56', fontWeight: 700 }}>
                 {isRtl ? `نقاطك: ${score} • أفضل نتيجة: ${best}` : `Score: ${score} • Best: ${best}`}
               </div>
               <button
                 type="button"
-                className="btn btn-checkout-luxury"
+                className="btn"
                 onClick={gameOver ? resetGame : () => setPaused(false)}
-                style={{ minHeight: 42, padding: '8px 22px', borderRadius: 12 }}
+                style={{
+                  minHeight: 42,
+                  padding: '8px 24px',
+                  borderRadius: 14,
+                  background: 'linear-gradient(90deg, #ec407a 0%, #ad1457 100%)',
+                  color: '#fff',
+                  border: 'none',
+                  boxShadow: '0 8px 18px rgba(216, 27, 96, 0.3)',
+                }}
               >
                 {gameOver ? <RotateCcw size={16} /> : <Play size={16} />}
                 <span>
@@ -425,13 +461,13 @@ export function SnakeGameModal({ lang, onClose }: SnakeGameModalProps) {
             gap: 12,
           }}
         >
-          {/* Compact D-Pad for Tablet / Mobile */}
+          {/* Compact Barbie Pink D-Pad */}
           <div dir="ltr" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 40px)', gap: 5 }}>
             <div />
             <button
               type="button"
-              className="btn btn-secondary"
-              style={{ minHeight: 38, padding: 0, borderRadius: 10 }}
+              className="btn"
+              style={{ minHeight: 38, padding: 0, borderRadius: 11, background: '#fff', border: '1.5px solid #f2b4cb', color: '#ad1457' }}
               onClick={() => enqueueDir('UP')}
               aria-label="Up"
             >
@@ -440,8 +476,8 @@ export function SnakeGameModal({ lang, onClose }: SnakeGameModalProps) {
             <div />
             <button
               type="button"
-              className="btn btn-secondary"
-              style={{ minHeight: 38, padding: 0, borderRadius: 10 }}
+              className="btn"
+              style={{ minHeight: 38, padding: 0, borderRadius: 11, background: '#fff', border: '1.5px solid #f2b4cb', color: '#ad1457' }}
               onClick={() => enqueueDir('LEFT')}
               aria-label="Left"
             >
@@ -449,8 +485,8 @@ export function SnakeGameModal({ lang, onClose }: SnakeGameModalProps) {
             </button>
             <button
               type="button"
-              className="btn btn-secondary"
-              style={{ minHeight: 38, padding: 0, borderRadius: 10 }}
+              className="btn"
+              style={{ minHeight: 38, padding: 0, borderRadius: 11, background: '#fff', border: '1.5px solid #f2b4cb', color: '#ad1457' }}
               onClick={() => enqueueDir('DOWN')}
               aria-label="Down"
             >
@@ -458,8 +494,8 @@ export function SnakeGameModal({ lang, onClose }: SnakeGameModalProps) {
             </button>
             <button
               type="button"
-              className="btn btn-secondary"
-              style={{ minHeight: 38, padding: 0, borderRadius: 10 }}
+              className="btn"
+              style={{ minHeight: 38, padding: 0, borderRadius: 11, background: '#fff', border: '1.5px solid #f2b4cb', color: '#ad1457' }}
               onClick={() => enqueueDir('RIGHT')}
               aria-label="Right"
             >
@@ -471,8 +507,8 @@ export function SnakeGameModal({ lang, onClose }: SnakeGameModalProps) {
             <div style={{ display: 'flex', gap: 6 }}>
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
-                style={{ flex: 1 }}
+                className="btn btn-sm"
+                style={{ flex: 1, background: '#fff', border: '1.5px solid #f2b4cb', color: '#9e194d', borderRadius: 11 }}
                 onClick={() => setPaused((p) => !p)}
                 disabled={gameOver}
               >
@@ -481,15 +517,15 @@ export function SnakeGameModal({ lang, onClose }: SnakeGameModalProps) {
               </button>
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
-                style={{ flex: 1 }}
+                className="btn btn-sm"
+                style={{ flex: 1, background: '#fff', border: '1.5px solid #f2b4cb', color: '#9e194d', borderRadius: 11 }}
                 onClick={resetGame}
               >
                 <RotateCcw size={14} />
                 <span>{isRtl ? 'إعادة' : 'Restart'}</span>
               </button>
             </div>
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', textAlign: 'center', fontWeight: 600 }}>
+            <div style={{ fontSize: '0.72rem', color: '#9c5873', textAlign: 'center', fontWeight: 700 }}>
               {isRtl ? 'اسحب بإصبعك أو استخدم الأسهم' : 'Swipe, D-pad, or Arrow keys'}
             </div>
           </div>
