@@ -21,6 +21,7 @@ export function StaffPage({ lang, onRefreshBootstrap }: StaffPageProps) {
   const [roleEn, setRoleEn] = useState('');
   const [rate, setRate] = useState('20');
   const [phone, setPhone] = useState('');
+  const [syncPast, setSyncPast] = useState(false);
 
   const load = async () => {
     setStaff(await api.getStaff());
@@ -38,6 +39,7 @@ export function StaffPage({ lang, onRefreshBootstrap }: StaffPageProps) {
     setRoleEn('');
     setRate('20');
     setPhone('');
+    setSyncPast(false);
     setShowAdd(true);
   };
 
@@ -49,6 +51,7 @@ export function StaffPage({ lang, onRefreshBootstrap }: StaffPageProps) {
     setRoleEn(s.role_en);
     setRate(String(s.commission_rate));
     setPhone(s.phone || '');
+    setSyncPast(false);
     setShowAdd(true);
   };
 
@@ -61,6 +64,7 @@ export function StaffPage({ lang, onRefreshBootstrap }: StaffPageProps) {
       role_en: roleEn,
       commission_rate: Number(rate),
       phone,
+      sync_past: editingStaff ? syncPast : false,
     };
     if (editingStaff) {
       await api.updateStaff(editingStaff.id, payload);
@@ -178,6 +182,21 @@ export function StaffPage({ lang, onRefreshBootstrap }: StaffPageProps) {
                 <label className="form-label">{t.phone}</label>
                 <input className="input" value={phone} onChange={(e) => setPhone(e.target.value)} />
               </div>
+              {editingStaff && (
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.84rem', fontWeight: 700, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={syncPast}
+                    onChange={(e) => setSyncPast(e.target.checked)}
+                    style={{ width: 16, height: 16, accentColor: '#4A182B' }}
+                  />
+                  <span>
+                    {lang === 'ar'
+                      ? 'تطبيق هذه النسبة على الفواتير السابقة أيضاً'
+                      : 'Apply this commission rate to past invoices too'}
+                  </span>
+                </label>
+              )}
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
                 <button type="button" className="btn btn-secondary" onClick={() => setShowAdd(false)}>
                   {t.cancel}

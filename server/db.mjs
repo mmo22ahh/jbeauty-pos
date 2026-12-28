@@ -404,6 +404,12 @@ export function ensureReady() {
            AND c.consumable_qty > 0
            AND NOT EXISTS (SELECT 1 FROM service_materials sm WHERE sm.catalog_id = c.id)`
       );
+      await dbRun(
+        `UPDATE invoice_items
+         SET commission_rate = 0, commission_amount = 0
+         WHERE staff_id IN (SELECT id FROM staff WHERE commission_rate = 0)
+           AND commission_rate = 100`
+      );
       await seedIfEmpty();
     })();
   }
@@ -417,7 +423,7 @@ async function seedIfEmpty() {
   // Atomic lock via explicit primary key id=1 prevents duplicate seeding under parallel cold starts
   const doctorInsert = await dbRun(
     'INSERT OR IGNORE INTO staff (id, name_ar, name_en, role_ar, role_en, commission_rate, phone) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [1, 'د. جومانه', 'Dr. Jomana', 'طبيبة التجميل اللا جراحي والجلدية', 'Aesthetics & Dermatology Physician', 100, '01000000000']
+    [1, 'د. جومانه', 'Dr. Jomana', 'طبيبة التجميل اللا جراحي والجلدية', 'Aesthetics & Dermatology Physician', 0, '01000000000']
   );
   if (doctorInsert.changes === 0) return;
 

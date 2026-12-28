@@ -1650,6 +1650,35 @@ router.post(
   })
 );
 
+async function recalculateStaffCommissions(staffId, rate, staffNameAr = '') {
+  const cleanRate = Math.max(0, Math.min(100, Number(rate) || 0));
+  const items = await dbAll(
+    `SELECT ii.id, ii.line_total, ii.item_type
+     FROM invoice_items ii
+     JOIN invoices i ON i.id = ii.invoice_id
+     WHERE ii.staff_id = ? AND COALESCE(i.is_refunded, 0) = 0`,
+    [staffId]
+  );
+  for (const it of items) {
+    const isProduct = it.item_type === 'product';
+    const nextRate = isProduct ? 0 : cleanRate;
+    const nextAmount = isProduct ? 0 : roundMoney((Number(it.line_total || 0) * cleanRate) / 100);
+    await dbRun('UPDATE invoice_items SET commission_rate = ?, commission_amount = ? WHERE id = ?', [
+      nextRate,
+      nextAmount,
+      it.id,
+    ]);
+  }
+  await logAccountingAudit({
+    entityType: 'staff',
+    entityId: staffId,
+    action: 'recalculate_commissions',
+    summaryAr: `تحديث عمولة الفواتير السابقة لـ ${staffNameAr || `#${staffId}`} إلى ${cleanRate}% (${items.length} بند)`,
+    summaryEn: `Recalculated past invoice commissions for #${staffId} to ${cleanRate}% (${items.length} items)`,
+  });
+  return items.length;
+}
+
 router.put(
   '/staff/:id',
   asyncHandler(async (req, res) => {
@@ -1657,11 +1686,27 @@ router.put(
     const cur = await dbGet('SELECT * FROM staff WHERE id = ?', [id]);
     if (!cur) return res.status(404).json({ error: 'Staff not found' });
     const s = { ...cur, ...req.body };
+    const nextRate = Math.max(0, Math.min(100, Number(s.commission_rate) || 0));
     await dbRun(
       'UPDATE staff SET name_ar = ?, name_en = ?, role_ar = ?, role_en = ?, commission_rate = ?, phone = ? WHERE id = ?',
-      [s.name_ar, s.name_en, s.role_ar, s.role_en, Number(s.commission_rate), s.phone || '', id]
+      [s.name_ar, s.name_en, s.role_ar, s.role_en, nextRate, s.phone || '', id]
     );
+    if (req.body.sync_past || nextRate === 0) {
+      await recalculateStaffCommissions(id, nextRate, s.name_ar);
+    }
     res.json(await dbGet('SELECT * FROM staff WHERE id = ?', [id]));
+  })
+);
+
+router.post(
+  '/staff/:id/recalculate-commissions',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const staff = await dbGet('SELECT * FROM staff WHERE id = ?', [id]);
+    if (!staff) return res.status(404).json({ error: 'Staff not found' });
+    const rate = req.body?.commission_rate !== undefined ? Number(req.body.commission_rate) : Number(staff.commission_rate || 0);
+    const updatedCount = await recalculateStaffCommissions(id, rate, staff.name_ar);
+    res.json({ ok: true, updatedCount, commission_rate: rate });
   })
 );
 
